@@ -142,5 +142,8 @@ prepares and embeds the Python, Qt, PyInstaller, Toolbox, and third-party
 notices, runs the frozen EXE smoke test, and creates EXE/ZIP SHA-256 files.
 `.github/workflows/build-windows-release.yml` is the official isolated builder.
 It uses Python 3.11.9 x64 and exact dependencies from
-`requirements-build-windows.txt`. FFmpeg is deliberately not bundled in the
-Windows release.
+`requirements-build-windows.txt`. The Windows EXE includes the pinned FFmpeg
+and FFprobe programs with dav1d for AV1 previews. Publish the matching
+corresponding-source archive and its SHA-256 file alongside the Windows
+downloads. The media build and its license notices are documented in
+[`windows/FFMPEG-SOURCE.md`](windows/FFMPEG-SOURCE.md).
