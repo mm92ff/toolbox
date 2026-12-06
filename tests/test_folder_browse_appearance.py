@@ -18,11 +18,11 @@ def test_path_normalization_unifies_equivalent_paths(tmp_path: Path) -> None:
     )
 
 
-def test_path_normalization_resolves_symlinks(tmp_path: Path) -> None:
+def test_path_normalization_resolves_symlinks(tmp_path: Path, create_symlink) -> None:
     target = tmp_path / "target"
     target.mkdir()
     link = tmp_path / "link"
-    link.symlink_to(target, target_is_directory=True)
+    create_symlink(link, target, target_is_directory=True)
 
     assert normalize_folder_path(link) == normalize_folder_path(target)
 

@@ -13,10 +13,10 @@ source.
 
 ## Current Version
 
-- Version: `0.45-beta`
-- Linux AppImage build output: `dist-appimage/Toolbox-0.45-beta-x86_64.AppImage`
-- Linux DEB build output: `dist-deb/Toolbox-0.45-beta-amd64.deb`
-- Windows executable build output: `dist-windows/Toolbox-0.45-beta-windows-x86_64.exe`
+- Version: `0.48-beta`
+- Linux AppImage build output: `dist-appimage/Toolbox-0.48-beta-x86_64.AppImage`
+- Linux DEB build output: `dist-deb/Toolbox-0.48-beta-amd64.deb`
+- Windows executable build output: `dist-windows/Toolbox-0.48-beta-windows-x86_64.exe`
 
 ## Screenshots
 
@@ -26,6 +26,36 @@ source.
 ## Highlights
 
 - Multiple toolbox tabs with reorder/visibility management
+- Folder button beside `+` creates a linked folder tab: drop one folder to show
+  its contents, with automatic updates and a folder link saved across restarts.
+  Folder tabs load directory entries in the background and display them in
+  batches. Double-click subfolders to browse and files to open them; the back
+  and home buttons return towards the linked folder. Missing folders keep their
+  saved link. Once linked, dropping files or folders into the tab moves them
+  into the currently displayed directory. Moves run in the background with
+  progress and cancellation; existing names receive a numbered suffix instead
+  of being overwritten. Cross-filesystem copies complete before originals are
+  removed. The first drop into an unlinked tab only links that folder.
+  Drag selected files or folders out to a file manager or another linked folder
+  tab to move them there. Outgoing drags default to Move and also allow Copy;
+  the destination performs the operation. Cancelled drags keep the originals,
+  and dropping into a normal toolbox tab only creates references.
+  Folder tabs use the same card sizes, fonts, spacing, and frame/highlight colors
+  as the toolbox, with embedded AppImage icons and visible-folder element counts.
+  Right-click empty space to sort by name or type, set/reset the tab background,
+  or open the currently displayed folder in the system file manager. Folder-tab
+  sorting is saved with the link; manual section and row actions are disabled.
+  Right-click a card to open/start it, open its location, rename the real entry,
+  move it to the system trash, or inspect read-only filesystem properties.
+  Subfolders can open inside the tab or in the file manager. Executable files
+  support one-time launch parameters (Linux `.desktop` shortcuts excluded).
+  Multiple selections support opening and trashing together; rename and
+  properties apply to one entry. Renaming never overwrites an existing name,
+  and unavailable trash never falls back to permanent deletion. Directory
+  sizes are calculated in the background, with estimates for large trees.
+  Settings → System → Ordner-Tabs optionally enables Delete to move selected
+  files/folders to the system trash. It is off by default, saved across restarts,
+  and applies only while the folder file view has keyboard focus.
 - Multiple synchronized windows in one safe application process (`Ctrl+N`)
 - Drag-and-drop app entries and section separators
 - Multi-select movement with structure-preserving behavior
@@ -59,10 +89,16 @@ source.
 - `ffmpeg` (optional for source runs, only needed for video thumbnail previews)
 
 The Windows setup script intentionally uses Python 3.11. Linux Mint 22.3 uses
-Python 3.12. Official Linux packages include their own reviewed FFmpeg/FFprobe
-build and corresponding-source release.
+Python 3.12. Official Linux packages and Windows EXEs include reviewed FFmpeg/FFprobe
+builds and corresponding-source releases.
 
 ## Windows Setup
+
+For repeatable tests from a Linux host in Virtual Machine Manager, use the
+[project-local Windows VM guide](docs/windows-vm-testing.md) and the helpers in
+[`scripts/windows-vm/`](scripts/windows-vm/). The
+[2026-11-06 test report](docs/test-results/windows/2026-11-06.md) records the
+verified Windows build, practical file-operation tests, and limitations.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -101,12 +137,31 @@ the same isolated build on Windows Server 2022 and uploads only validated files.
 The interactive `_pyinstaller_venv_spec_v3.3_debug_fixed.bat` remains available
 for development builds, but its output is not an official release artifact.
 
-The normal Windows build does not silently collect FFmpeg from `PATH` or from
-arbitrary project folders. FFmpeg/FFprobe are bundled only when the reviewed
-absolute paths are supplied through `TOOLBOX_FFMPEG_BINARY` and
-`TOOLBOX_FFPROBE_BINARY`. Do not distribute such a Windows build until its exact
-binary provenance, license, and corresponding source have been added to the
-release notices and assets.
+Official Windows EXEs include FFmpeg/FFprobe with dav1d AV1 software decoding.
+Video previews work without installing codecs or FFmpeg; enable **Use video
+preview thumbnails (ffmpeg)** in Settings. The build verifies pinned inputs,
+checks all six video-format fixtures, and tests the actual onefile EXE using only
+its bundled decoder. Frozen child processes run without console windows.
+
+Build the pinned Windows media inputs on Ubuntu 24.04 / Mint first:
+
+```bash
+./scripts/build-windows-ffmpeg.sh
+```
+
+Transfer the runtime ZIP and matching source archive from `dist-source/` to
+Windows, then prepare them before building:
+
+```powershell
+python scripts/windows_ffmpeg.py prepare --archive C:\media\windows-ffmpeg.zip --source-archive C:\media\windows-ffmpeg-source.tar.xz
+.\scripts\build-windows-release.ps1 -MediaArchive C:\media\windows-ffmpeg.zip -MediaSourceArchive C:\media\windows-ffmpeg-source.tar.xz
+```
+
+The build includes LGPL/BSD/zlib/toolchain notices and copies the corresponding
+source archive beside the EXE. Provenance, hashes and reproduction are documented
+in [packaging/windows/FFMPEG-SOURCE.md](packaging/windows/FFMPEG-SOURCE.md).
+The workflow builds these inputs in its Linux job and passes them to its Windows
+job; no published binary download is needed in that workflow.
 
 ## Linux Development Setup
 
@@ -136,7 +191,7 @@ separate FFmpeg/FFprobe 7.0.2 programs built from pinned official source under
 LGPL-2.1-or-later.
 
 ```bash
-sudo apt install build-essential curl pkg-config xz-utils zlib1g-dev
+sudo apt install build-essential curl pkg-config xz-utils zlib1g-dev meson ninja-build nasm
 .venv/bin/python -m pip install -r requirements-build-linux.txt
 ./scripts/build-bundled-ffmpeg.sh
 APPIMAGETOOL="$HOME/.local/bin/appimagetool" ./scripts/build-appimage.sh
@@ -146,6 +201,12 @@ APPIMAGETOOL="$HOME/.local/bin/appimagetool" ./scripts/build-appimage.sh
 release below `dist-source/`. Publish that archive and its checksum next to the
 AppImage and DEB. The AppImage build refuses to proceed if the source release is
 missing or has an invalid checksum.
+
+FFmpeg includes the statically linked dav1d 1.5.4 software decoder for AV1
+(8/10 bit). Both source archives are pinned; the source release includes dav1d
+and its BSD license. The FFmpeg build and the extracted AppImage must decode
+the fixed H.264, H.265 (8/10 bit), VP9 and AV1 (8/10 bit) fixtures successfully.
+These checks require no network, installed codecs or video encoders.
 
 The build accepts only the pinned `appimagetool` binary by default. Its expected
 SHA-256 is stored in
@@ -159,10 +220,10 @@ After building and verifying the AppImage, create a native Mint/Ubuntu package
 from the identical payload:
 
 ```bash
-./scripts/build-deb.sh dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+./scripts/build-deb.sh dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ```
 
-The resulting `dist-deb/Toolbox-0.45-beta-amd64.deb` installs Toolbox below
+The resulting `dist-deb/Toolbox-0.48-beta-amd64.deb` installs Toolbox below
 `/usr/lib/toolbox` with `/usr/bin/toolbox` as its launcher. Unlike the AppImage,
 the native package does not require FUSE. Bundled FFmpeg remains private to
 Toolbox and never replaces `/usr/bin/ffmpeg` or `/usr/bin/ffprobe`.
@@ -170,36 +231,36 @@ Toolbox and never replaces `/usr/bin/ffmpeg` or `/usr/bin/ffprobe`.
 Install and start it with:
 
 ```bash
-sudo apt install ./dist-deb/Toolbox-0.45-beta-amd64.deb
+sudo apt install ./dist-deb/Toolbox-0.48-beta-amd64.deb
 toolbox
 ```
 
 Outputs:
 
 ```text
-dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
-dist-appimage/Toolbox-0.45-beta-x86_64.AppImage.sha256
-dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz
-dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz.sha256
-dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-linux-x86_64.tar.xz
-dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-linux-x86_64.tar.xz.sha256
-dist-windows/Toolbox-0.45-beta-windows-x86_64.exe
-dist-windows/Toolbox-0.45-beta-windows-x86_64.exe.sha256
-dist-windows/Toolbox-0.45-beta-windows-x86_64.zip
-dist-windows/Toolbox-0.45-beta-windows-x86_64.zip.sha256
+dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
+dist-appimage/Toolbox-0.48-beta-x86_64.AppImage.sha256
+dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz
+dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz.sha256
+dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-linux-x86_64.tar.xz
+dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-linux-x86_64.tar.xz.sha256
+dist-windows/Toolbox-0.48-beta-windows-x86_64.exe
+dist-windows/Toolbox-0.48-beta-windows-x86_64.exe.sha256
+dist-windows/Toolbox-0.48-beta-windows-x86_64.zip
+dist-windows/Toolbox-0.48-beta-windows-x86_64.zip.sha256
 ```
 
 Run it:
 
 ```bash
-chmod +x dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
-./dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+chmod +x dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
+./dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```bash
-./dist-appimage/Toolbox-0.45-beta-x86_64.AppImage --appimage-extract-and-run
+./dist-appimage/Toolbox-0.48-beta-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Official AppImage and DEB releases always contain the pinned, reproducibly built
@@ -224,9 +285,9 @@ Linux:
 ```bash
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 ./scripts/test-appdir.sh
-./scripts/test-appimage.sh dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+./scripts/test-appimage.sh dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ./scripts/verify-linux-release.sh \
-  dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+  dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ```
 
 Windows:
@@ -326,11 +387,13 @@ $env:PYTHONPATH='.'
   their own licenses; see [NOTICE](NOTICE) and
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Official Linux releases contain FFmpeg/FFprobe 7.0.2 under
-  LGPL-2.1-or-later. Their exact source, signature, license, binary build script,
+  LGPL-2.1-or-later, with dav1d 1.5.4 under BSD-2-Clause. Their exact sources,
+  signatures, licenses, binary build script,
   and checksums are provided in the matching `dist-source` release archive.
-- Official Windows EXE builds contain no FFmpeg. They embed the Toolbox, Python,
-  PySide6/Qt, and PyInstaller notices; the Windows ZIP exposes the same notices
-  as regular files beside the EXE.
+- Official Windows EXEs contain a separately built Windows FFmpeg/FFprobe
+  runtime with dav1d and zlib. Toolbox, Python, PySide6/Qt, PyInstaller and media
+  notices are embedded; the Windows ZIP exposes the notices as regular files.
+  The matching Windows media source archive accompanies the EXE and ZIP.
 - Every download location offering the AppImage or DEB must also offer that
   corresponding-source archive and clearly link the two.
 

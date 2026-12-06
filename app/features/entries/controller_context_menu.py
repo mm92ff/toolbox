@@ -18,6 +18,7 @@ from app.features.entries.controller_crud import (
     sort_entries_by_type,
 )
 from app.features.entries.controller_selection import entries_for_current_view
+from app.services.system_utils import open_directory_in_os
 
 
 def show_canvas_context_menu(
@@ -138,23 +139,49 @@ def show_canvas_background_context_menu(
     global_pos: QtCore.QPoint,
 ) -> None:
     menu = QtWidgets.QMenu(owner)
+    is_folder = ctx.tab_kind == "folder"
+    folder_view = ctx.folder_view if is_folder else None
+    open_folder_action = None
+    if is_folder:
+        open_folder_action = menu.addAction("Ordner im Dateimanager öffnen")
+        open_folder_action.setEnabled(
+            folder_view is not None and folder_view.current_directory() is not None
+        )
+        menu.addSeparator()
     add_section_action = menu.addAction("Add Section")
+    add_section_action.setEnabled(not is_folder)
     sort_action = menu.addAction("Alphabetisch sortieren (A-Z)")
     sort_type_action = menu.addAction("Nach Typ sortieren")
     menu.addSeparator()
     insert_below_action = menu.addAction("Insert Row Below")
     insert_above_action = menu.addAction("Insert Row Above")
+    insert_below_action.setEnabled(not is_folder)
+    insert_above_action.setEnabled(not is_folder)
     menu.addSeparator()
     set_tab_background_action = menu.addAction("Set Tab Background Color...")
     reset_tab_background_action = menu.addAction("Reset Tab Background Color")
     reset_tab_background_action.setEnabled(bool(ctx.background_color.strip()))
     chosen = menu.exec(global_pos)
-    if chosen == add_section_action:
+    if chosen is None or not chosen.isEnabled():
+        return
+    if chosen == open_folder_action:
+        path = folder_view.current_directory() if folder_view is not None else None
+        if path is None:
+            owner.status.showMessage("Ordner ist momentan nicht verfügbar.", 3500)
+        elif not open_directory_in_os(path):
+            owner.status.showMessage("Ordner konnte nicht im Dateimanager geöffnet werden.", 5000)
+    elif chosen == add_section_action:
         add_section(owner, ctx, preferred_y=canvas_pos.y())
     elif chosen == sort_action:
-        sort_entries_alphabetically(owner, ctx, None)
+        if folder_view is not None:
+            _set_folder_sort_mode(owner, ctx, "name")
+        else:
+            sort_entries_alphabetically(owner, ctx, None)
     elif chosen == sort_type_action:
-        sort_entries_by_type(owner, ctx, None)
+        if folder_view is not None:
+            _set_folder_sort_mode(owner, ctx, "type")
+        else:
+            sort_entries_by_type(owner, ctx, None)
     elif chosen == insert_below_action:
         shifted = ctx.canvas.insert_tool_row(ctx.entries, canvas_pos.y(), below=True)
         owner.persist_toolbox_state()
@@ -184,3 +211,12 @@ def show_canvas_background_context_menu(
             set_toolbox_tab_background_color(owner, ctx, selected_color.name())
     elif chosen == reset_tab_background_action:
         set_toolbox_tab_background_color(owner, ctx, "")
+
+
+def _set_folder_sort_mode(owner: object, ctx: ToolboxTabContext, mode: str) -> None:
+    if ctx.folder_view is None:
+        return
+    ctx.folder_view.set_sort_mode(mode)
+    if ctx.folder_sort_mode != mode:
+        ctx.folder_sort_mode = mode
+        owner.persist_toolbox_state()

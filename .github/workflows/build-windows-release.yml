@@ -11,8 +11,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  media:
+    name: Pinned Windows media runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install cross-build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 make meson ninja-build nasm pkg-config curl xz-utils
+      - name: Build media from pinned sources
+        run: |
+          ./scripts/build-windows-ffmpeg.sh
+          cd dist-source
+          sha256sum -c ../packaging/windows/ffmpeg-archives.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-media-inputs
+          path: dist-source/Toolbox-ffmpeg-*-windows-x86_64*
+          if-no-files-found: error
   build:
     name: Windows x86_64
+    needs: media
     runs-on: windows-2022
     timeout-minutes: 30
 
@@ -33,6 +54,25 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check -r requirements-build-windows.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-media-inputs
+          path: media-inputs
+
+      - name: Prepare and check integrated video runtime
+        shell: pwsh
+        run: |
+          $runtime = (Get-ChildItem media-inputs/*.zip).FullName
+          $source = (Get-ChildItem media-inputs/*-source.tar.xz).FullName
+          python scripts/windows_ffmpeg.py prepare --archive $runtime --source-archive $source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/windows_ffmpeg.py check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TOOLBOX_TEST_FFMPEG = "$pwd/thirdparty/windows-ffmpeg/ffmpeg.exe"
+          $env:TOOLBOX_TEST_FFPROBE = "$pwd/thirdparty/windows-ffmpeg/ffprobe.exe"
+          "TOOLBOX_TEST_FFMPEG=$env:TOOLBOX_TEST_FFMPEG" >> $env:GITHUB_ENV
+          "TOOLBOX_TEST_FFPROBE=$env:TOOLBOX_TEST_FFPROBE" >> $env:GITHUB_ENV
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -42,7 +82,8 @@ jobs:
 
       - name: Build and smoke-test Windows release
         shell: pwsh
-        run: ./scripts/build-windows-release.ps1
+        run: |
+          ./scripts/build-windows-release.ps1 -MediaArchive (Get-ChildItem media-inputs/*.zip).FullName -MediaSourceArchive (Get-ChildItem media-inputs/*-source.tar.xz).FullName
 
       - name: Upload verified Windows release files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -53,5 +94,7 @@ jobs:
             dist-windows/*.exe.sha256
             dist-windows/*.zip
             dist-windows/*.zip.sha256
+            dist-windows/*-source.tar.xz
+            dist-windows/*-source.tar.xz.sha256
           if-no-files-found: error
           retention-days: 7

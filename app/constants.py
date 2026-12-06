@@ -3,7 +3,8 @@
 """Central constants for the toolbox launcher."""
 
 PRODUCT_NAME = "Toolbox"
-VERSION = "0.45-beta"
+VERSION = "0.48-beta"
+FFMPEG_INTERNAL_BUILD_ID = "7.0.2-dav1d-1.5.4"
 ORGANIZATION_NAME = "Toolbox"
 DESKTOP_FILE_NAME = "io.github.toolbox.Toolbox"
 CONFIG_DIRECTORY_NAME = "toolbox"
@@ -109,6 +110,8 @@ WIDGET_FOLDER_SINGLE_CLICK_CHECKBOX = "chk_folder_single_click_browse"
 
 DEFAULT_FOLDER_SHOW_FILE_COUNT = True
 WIDGET_FOLDER_SHOW_FILE_COUNT_CHECKBOX = "chk_folder_show_file_count"
+DEFAULT_FOLDER_DELETE_TO_TRASH = False
+WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX = "chk_folder_delete_to_trash"
 DEFAULT_SHOW_TRAY_ICON = True
 DEFAULT_MINIMIZE_TO_TRAY = False
 SECOND_LAUNCH_ACTIVATE = "activate_existing"
@@ -126,6 +129,7 @@ BOTTOM_PANEL_DEFAULT_SIZE = 92
 
 WIDGET_TABS = "tabs_main"
 WIDGET_NEW_TOOLBOX_TAB_BUTTON = "btn_new_toolbox_tab"
+WIDGET_NEW_FOLDER_TAB_BUTTON = "btn_new_folder_tab"
 WIDGET_TOOLBOX_SPLITTER = "splitter_toolbox"
 WIDGET_TOP_PANEL = "panel_top"
 WIDGET_DROP_ZONE = "drop_zone"

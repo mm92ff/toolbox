@@ -24,6 +24,9 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.48-beta" date="2026-12-06"/>
+    <release version="0.47-beta" date="2026-11-06"/>
+    <release version="0.46-beta" date="2026-11-06"/>
     <release version="0.45-beta" date="2026-08-13"/>
   </releases>
 </component>

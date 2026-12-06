@@ -9,16 +9,19 @@ import time
 
 from PySide6 import QtCore
 
+_DirectorySignature = tuple[int, int, int, int]
+
 
 class _FolderCountSignals(QtCore.QObject):
     completed = QtCore.Signal(str, int, int, str)
 
 
 class _FolderCountTask(QtCore.QRunnable):
-    def __init__(self, path: str, generation: int) -> None:
+    def __init__(self, path: str, generation: int, signature: _DirectorySignature | None) -> None:
         super().__init__()
         self.path = path
         self.generation = generation
+        self.signature = signature
         self.signals = _FolderCountSignals()
 
     def run(self) -> None:
@@ -48,7 +51,7 @@ class FolderCountService(QtCore.QObject):
         self._pool.setMaxThreadCount(max(1, int(max_workers)))
         self._pending: set[str] = set()
         self._tasks: dict[str, _FolderCountTask] = {}
-        self._cache: dict[str, tuple[float, tuple[int, int] | None, int, str]] = {}
+        self._cache: dict[str, tuple[float, _DirectorySignature | None, int, str]] = {}
         self._generations: dict[str, int] = {}
         self._cache_seconds = 5.0
         self._accept_results = True
@@ -71,7 +74,7 @@ class FolderCountService(QtCore.QObject):
             _, _, count, error = cached
             QtCore.QTimer.singleShot(
                 0,
-                lambda p=normalized, c=count, e=error: self.result_ready.emit(p, c, e),
+                lambda: self._deliver_cached(normalized, signature, count, error),
             )
             return
         if normalized in self._pending:
@@ -79,31 +82,39 @@ class FolderCountService(QtCore.QObject):
 
         self._pending.add(normalized)
         generation = self._generations.get(normalized, 0)
-        task = _FolderCountTask(normalized, generation)
+        task = _FolderCountTask(normalized, generation, signature)
         task.signals.completed.connect(self._on_completed)
         self._tasks[normalized] = task
         self._pool.start(task)
 
     @staticmethod
-    def _directory_signature(path: str) -> tuple[int, int] | None:
+    def _directory_signature(path: str) -> _DirectorySignature | None:
         try:
-            stat_result = os.stat(path, follow_symlinks=False)
+            info = os.stat(path)
         except OSError:
             return None
-        return (stat_result.st_mtime_ns, stat_result.st_size)
+        return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size
+
+    def _deliver_cached(
+        self, path: str, signature: _DirectorySignature | None, count: int, error: str,
+    ) -> None:
+        if self._accept_results:
+            if self._directory_signature(path) == signature:
+                self.result_ready.emit(path, count, error)
+            else:
+                self.request(path)
 
     @QtCore.Slot(str, int, int, str)
     def _on_completed(self, path: str, generation: int, count: int, error: str) -> None:
         self._pending.discard(path)
-        self._tasks.pop(path, None)
-        if not self._accept_results or generation != self._generations.get(path, 0):
+        task = self._tasks.pop(path, None)
+        if task is None or not self._accept_results or generation != self._generations.get(path, 0):
             return
-        self._cache[path] = (
-            time.monotonic(),
-            self._directory_signature(path),
-            count,
-            error,
-        )
+        signature = self._directory_signature(path)
+        if signature != task.signature:
+            self.request(path)
+            return
+        self._cache[path] = time.monotonic(), signature, count, error
         self.result_ready.emit(path, count, error)
 
     def invalidate(self, path: str | None = None) -> None:

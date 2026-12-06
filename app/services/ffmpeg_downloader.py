@@ -18,19 +18,20 @@ from typing import BinaryIO, Callable
 
 from PySide6 import QtCore
 
+from app.constants import FFMPEG_INTERNAL_BUILD_ID, VERSION
 
 FFMPEG_VERSION = "7.0.2"
 LINUX_X86_64_URL = (
-    "https://github.com/mm92ff/toolbox/releases/download/v0.45-beta/"
-    "Toolbox-0.45-beta-ffmpeg-7.0.2-linux-x86_64.tar.xz"
+    f"https://github.com/mm92ff/toolbox/releases/download/v{VERSION}/"
+    f"Toolbox-{VERSION}-ffmpeg-{FFMPEG_INTERNAL_BUILD_ID}-linux-x86_64.tar.xz"
 )
-EXPECTED_ARCHIVE_SHA256 = "ba916b084e2aa7051500b94ccb01da1a6c03a4f3a054f8758578b9c8d38d9853"
+EXPECTED_ARCHIVE_SHA256 = "b70cfb8f9d83d4ad716b685d4aed5a5395918315edaf5d7b3371ea0b3d310b4b"
 EXPECTED_BINARY_SHA256 = {
-    "ffmpeg": "080d5baae7e66281a31b04456049b8c6f83bf5aea95d3f72b4db7f9554f3e80a",
-    "ffprobe": "f4380875a06580ad62671a63c79521f0913b8e80c4abc8a5461c59fac55ae3b2",
+    "ffmpeg": "35135a94c09276cd5bb1366c8bd0cca0996140b96278e5159c21c9f7778ffb33",
+    "ffprobe": "d26ffdf712676d658c2b4c89cbb897e97396af1755172830ea49d2316c72afd7",
 }
 EXPECTED_ARCHIVE_FILES = frozenset(
-    {*EXPECTED_BINARY_SHA256, "COPYING.LGPLv2.1", "README.md"}
+    {*EXPECTED_BINARY_SHA256, "COPYING.LGPLv2.1", "DAV1D-COPYING.txt", "README.md"}
 )
 MAX_ARCHIVE_BYTES = 150 * 1024 * 1024
 MAX_BINARY_BYTES = 120 * 1024 * 1024
@@ -157,7 +158,7 @@ def download_and_extract_ffmpeg(
 
     root = data_root or _user_data_root()
     root.mkdir(parents=True, exist_ok=True)
-    install_dir = root / FFMPEG_VERSION
+    install_dir = root / FFMPEG_INTERNAL_BUILD_ID
     if install_dir.exists():
         if _existing_install_is_valid(install_dir):
             return install_dir / "ffmpeg"
@@ -185,7 +186,7 @@ def download_and_extract_ffmpeg(
         if progress_callback is not None:
             progress_callback(-1, -1)
 
-        staged = temporary_dir / FFMPEG_VERSION
+        staged = temporary_dir / FFMPEG_INTERNAL_BUILD_ID
         staged.mkdir()
         _extract_verified_binaries(archive, staged, cancel_event)
         if cancel_event.is_set():

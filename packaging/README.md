@@ -23,7 +23,9 @@ APPIMAGETOOL=/absolute/path/to/appimagetool ./scripts/build-appimage.sh
 ```
 
 The FFmpeg step builds reviewed LGPL-2.1-or-later `ffmpeg` and `ffprobe`
-binaries from the pinned, unmodified official 7.0.2 source archive. It also
+binaries from the pinned, unmodified official 7.0.2 source archive with statically
+linked dav1d 1.5.4 (BSD-2-Clause) for AV1 software decoding. Install `meson`,
+`ninja-build` and `nasm` alongside the existing C build dependencies. It also
 creates the mandatory corresponding-source release and checksum in
 `dist-source/`. Publish both source files beside every AppImage and DEB. The
 AppImage build fails if the matching source release is absent or invalid.
@@ -53,6 +55,22 @@ The build performs:
     window-manager shutdown, and XDG persistence.
 13. a Qt scale-factor-2 startup check for the HiDPI code path.
 
+The source-level native desktop drag regression can also be run separately:
+
+```bash
+./scripts/test-nemo-desktop-dnd.sh
+```
+
+It starts the real Nemo desktop and the production folder-tab widget on a
+private Xvfb display and D-Bus session, then uses XTest pointer input to drag
+files and folders between the two processes. It checks single and multiple
+item moves, explicit copying, cancellation, destination contents, and source
+removal. It never uses the user's display or Desktop directory. This complements
+the automated Qt-model tests, which do not exercise the native X11 transport.
+It requires `xvfb-run`, `xauth`, `dbus-run-session`, `nemo-desktop`, `xwininfo`,
+and the X11/XTest runtime libraries. `TOOLBOX_PYTHON` can select a different
+Python environment; the default is the project's `.venv/bin/python`.
+
 The PyInstaller warning gate permits only imports that belong to other supported
 Python platforms (`winreg`, `_winapi`, Java, VMS, and frozen-import internals).
 Any new missing-module warning fails the Linux build and must be reviewed.
@@ -76,7 +94,7 @@ Final release verification:
 
 ```bash
 ./scripts/verify-linux-release.sh \
-  dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+  dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ```
 
 The `.sha256` file contains a relative filename and therefore remains usable after
@@ -87,7 +105,7 @@ To create the native Mint/Ubuntu package from the same verified payload:
 
 ```bash
 ./scripts/build-deb.sh \
-  dist-appimage/Toolbox-0.45-beta-x86_64.AppImage
+  dist-appimage/Toolbox-0.48-beta-x86_64.AppImage
 ```
 
 The DEB acceptance test extracts the package without root access, validates its

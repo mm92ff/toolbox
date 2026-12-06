@@ -1,6 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import sys
+import re
+import runpy
 from pathlib import Path
 
 
@@ -47,6 +50,27 @@ def _explicit_optional_binary(binary_name: str, env_var: str) -> tuple[str, str]
 
 
 def _optional_ffmpeg_binaries() -> list[tuple[str, str]]:
+    if os.name == "nt":
+        sys.path.insert(0, str(project_root / "scripts"))
+        from windows_ffmpeg import verify_runtime
+
+        configured = [os.environ.get(key, "").strip() for key in (
+            "TOOLBOX_FFMPEG_BINARY", "TOOLBOX_FFPROBE_BINARY",
+        )]
+        if any(configured) and not all(configured):
+            raise ValueError("Both reviewed Windows media binaries must be selected together")
+        runtime = (
+            Path(configured[0]).resolve().parent if all(configured)
+            else project_root / "thirdparty" / "windows-ffmpeg"
+        )
+        if all(configured) and Path(configured[1]).resolve() != runtime / "ffprobe.exe":
+            raise ValueError("Windows FFprobe must come from the same verified media runtime")
+        verified = verify_runtime(runtime)
+        for name in verified["notices"]:
+            datas.append((str(runtime / name), "licenses/windows-ffmpeg"))
+        datas.append((str(project_root / "packaging/windows/FFMPEG-SOURCE.md"), "licenses/windows-ffmpeg"))
+        return [(str(runtime / name), ".") for name in verified["binaries"]]
+
     ffmpeg_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
     ffprobe_name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
 
@@ -58,6 +82,30 @@ def _optional_ffmpeg_binaries() -> list[tuple[str, str]]:
     if ffprobe_entry is not None:
         entries.append(ffprobe_entry)
     return entries
+
+
+def _windows_version_info():
+    if os.name != "nt":
+        return None
+    from PyInstaller.utils.win32.versioninfo import (
+        VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct,
+        VarFileInfo, VarStruct,
+    )
+    version = runpy.run_path(str(project_root / "app/constants.py"))["VERSION"]
+    major, minor = (int(value) for value in re.match(r"(\d+)\.(\d+)", version).groups())
+    numeric = (major, minor, 0, 0)
+    return VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numeric, prodvers=numeric, mask=0x3f,
+                          flags=2 if "beta" in version else 0, OS=0x40004,
+                          fileType=1, subtype=0, date=(0, 0)),
+        kids=[StringFileInfo([StringTable("040904B0", [
+            StringStruct("ProductName", "Toolbox"),
+            StringStruct("FileDescription", "Toolbox desktop launcher"),
+            StringStruct("FileVersion", f"{major}.{minor}.0.0"),
+            StringStruct("ProductVersion", version),
+            StringStruct("OriginalFilename", f"Toolbox-{version}-windows-x86_64.exe"),
+        ])]), VarFileInfo([VarStruct("Translation", [1033, 1200])])],
+    )
 
 # Lightweight exclusions: keep QtCore/QtGui/QtWidgets path, strip heavy optional Qt stacks.
 qt_excludes = [
@@ -125,8 +173,9 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     icon=exe_icon,
+    version=_windows_version_info(),
 )

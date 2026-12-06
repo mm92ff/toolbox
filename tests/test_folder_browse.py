@@ -66,8 +66,8 @@ def test_make_browse_entries_empty_on_permission_error() -> None:
             _make_browse_entries(Path("/fake"))
 
 
-def test_broken_symlink_does_not_break_or_pollute_view(tmp_path: Path) -> None:
-    (tmp_path / "broken").symlink_to(tmp_path / "missing")
+def test_broken_symlink_does_not_break_or_pollute_view(tmp_path: Path, create_symlink) -> None:
+    create_symlink(tmp_path / "broken", tmp_path / "missing")
     (tmp_path / "valid.txt").write_text("ok", encoding="utf-8")
 
     entries = _make_browse_entries(tmp_path)

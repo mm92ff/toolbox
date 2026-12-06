@@ -14,6 +14,7 @@ from app.ui.tabs.settings_tab_sections import (
     build_backup_group,
     build_ffmpeg_group,
     build_grid_group,
+    build_folder_tabs_group,
     build_maintenance_group,
     build_section_colors_group,
     build_section_separator_group,
@@ -71,6 +72,7 @@ def create_settings_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidge
 
     tab_system = create_scrollable_tab([
         build_system_tray_group(widgets),
+        build_folder_tabs_group(widgets),
         build_tabs_group(widgets),
         build_file_associations_group(widgets),
         build_maintenance_group(widgets),

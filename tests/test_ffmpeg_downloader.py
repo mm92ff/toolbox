@@ -26,6 +26,7 @@ def _archive(path: Path, ffmpeg: bytes, ffprobe: bytes) -> Path:
             ("bundle/ffmpeg", ffmpeg),
             ("bundle/ffprobe", ffprobe),
             ("bundle/COPYING.LGPLv2.1", b"LGPL 2.1 test fixture"),
+            ("bundle/DAV1D-COPYING.txt", b"BSD-2-Clause test fixture"),
             ("bundle/README.md", b"Corresponding source test fixture"),
         ):
             member = tarfile.TarInfo(name)
@@ -36,6 +37,9 @@ def _archive(path: Path, ffmpeg: bytes, ffprobe: bytes) -> Path:
 
 
 def test_verified_linux_install_uses_user_data_directory(tmp_path: Path) -> None:
+    legacy = tmp_path / "data" / "7.0.2" / "ffmpeg"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"existing legacy decoder")
     ffmpeg = b"verified-ffmpeg"
     ffprobe = b"verified-ffprobe"
     archive = _archive(tmp_path / "ffmpeg.tar.xz", ffmpeg, ffprobe)
@@ -52,12 +56,14 @@ def test_verified_linux_install_uses_user_data_directory(tmp_path: Path) -> None
             data_root=tmp_path / "data",
         )
 
-    assert result == tmp_path / "data" / ffmpeg_downloader.FFMPEG_VERSION / "ffmpeg"
+    assert result == tmp_path / "data" / ffmpeg_downloader.FFMPEG_INTERNAL_BUILD_ID / "ffmpeg"
     assert result.read_bytes() == ffmpeg
     assert result.stat().st_mode & 0o111
     assert result.with_name("ffprobe").read_bytes() == ffprobe
     assert result.with_name("COPYING.LGPLv2.1").is_file()
+    assert result.with_name("DAV1D-COPYING.txt").is_file()
     assert result.with_name("README.md").is_file()
+    assert legacy.read_bytes() == b"existing legacy decoder"
 
 
 def test_hash_mismatch_is_rejected_without_installing(tmp_path: Path) -> None:
@@ -76,7 +82,7 @@ def test_hash_mismatch_is_rejected_without_installing(tmp_path: Path) -> None:
             data_root=tmp_path / "data",
         )
 
-    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_VERSION).exists()
+    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_INTERNAL_BUILD_ID).exists()
 
 
 def test_symlink_member_for_binary_is_rejected(tmp_path: Path) -> None:
@@ -186,7 +192,7 @@ def test_cancelled_install_leaves_no_partial_version_directory(tmp_path: Path) -
             cancelled=cancelled,
         )
 
-    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_VERSION).exists()
+    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_INTERNAL_BUILD_ID).exists()
 
 
 def test_http_error_is_propagated_without_partial_install(tmp_path: Path) -> None:
@@ -201,4 +207,4 @@ def test_http_error_is_propagated_without_partial_install(tmp_path: Path) -> Non
     ):
         ffmpeg_downloader.download_and_extract_ffmpeg(data_root=tmp_path / "data")
 
-    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_VERSION).exists()
+    assert not (tmp_path / "data" / ffmpeg_downloader.FFMPEG_INTERNAL_BUILD_ID).exists()

@@ -42,7 +42,11 @@ def test_windows_release_script_builds_tests_and_checksums_exe() -> None:
     assert "Start-Process" in script
     assert "Get-FileHash" in script
     assert "Compress-Archive" in script
-    assert "FFmpeg bundled: no" in script
+    assert "FFmpeg bundled: yes" in script
+    assert "windows_ffmpeg.py" in script
+    assert "TOOLBOX_SMOKE_VIDEO_FIXTURES" in script
+    assert "video_previews.ffmpeg_sha256" in script
+    assert "-source.tar.xz" in script
     assert "QT-LGPL-3.0.txt" in script
     assert "qt/qtbase/v6.11.1/LICENSES/LGPL-3.0-only.txt" in script
     assert "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768" in script

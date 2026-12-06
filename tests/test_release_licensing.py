@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app.constants import FFMPEG_INTERNAL_BUILD_ID, VERSION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,7 +26,10 @@ def test_ffmpeg_notice_matches_the_reviewed_linux_payload() -> None:
     assert "GNU Lesser General Public License version 2.1 or later" in notices
     assert "--disable-gpl" in notices
     assert "--disable-nonfree" in notices
-    assert "Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz" in notices
+    assert "dav1d 1.5.4" in notices
+    assert "BSD-2-Clause" in notices
+    assert "DAV1D-COPYING.txt" in notices
+    assert f"Toolbox-{VERSION}-ffmpeg-{FFMPEG_INTERNAL_BUILD_ID}-source.tar.xz" in notices
     assert "johnvansickle" not in notices.lower()
     assert "gyan.dev" not in notices.lower()
 

@@ -3,6 +3,7 @@ set -eu
 
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 APPDIR=${1:-"$PROJECT_ROOT/Toolbox.AppDir"}
+EXPECTED_VERSION=$(awk -F'"' '/^VERSION = / {print $2; exit}' "$PROJECT_ROOT/app/constants.py")
 
 if [ ! -x "$APPDIR/AppRun" ]; then
     echo "ERROR: AppRun is missing or not executable: $APPDIR/AppRun" >&2
@@ -49,6 +50,7 @@ env -u PYTHONPATH \
 
 grep -F -- '"--appdir-forwarding-token"' "$SMOKE_REPORT" >/dev/null
 grep -F -- '"application_name": "Toolbox"' "$SMOKE_REPORT" >/dev/null
+grep -F -- "\"application_version\": \"$EXPECTED_VERSION\"" "$SMOKE_REPORT" >/dev/null
 grep -F -- '"frozen": true' "$SMOKE_REPORT" >/dev/null
 grep -F -- '"icon_available": true' "$SMOKE_REPORT" >/dev/null
 grep -F -- '"icon_theme_name":' "$SMOKE_REPORT" >/dev/null

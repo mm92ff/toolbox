@@ -84,8 +84,8 @@ if ! printf '%s\n' "$VERSION" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$'; then
     exit 1
 fi
 OUTPUT="$OUTPUT_DIR/Toolbox-$VERSION-$ARCHITECTURE.AppImage"
-FFMPEG_SOURCE_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-$VERSION-ffmpeg-7.0.2-source.tar.xz"
-FFMPEG_RUNTIME_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-$VERSION-ffmpeg-7.0.2-linux-x86_64.tar.xz"
+FFMPEG_SOURCE_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-$VERSION-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz"
+FFMPEG_RUNTIME_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-$VERSION-ffmpeg-7.0.2-dav1d-1.5.4-linux-x86_64.tar.xz"
 if [ ! -f "$FFMPEG_SOURCE_BUNDLE" ] || [ ! -f "$FFMPEG_SOURCE_BUNDLE.sha256" ]; then
     echo "ERROR: Corresponding FFmpeg source release is missing." >&2
     echo "Run ./scripts/build-bundled-ffmpeg.sh before building the AppImage." >&2
@@ -288,8 +288,11 @@ fi
 cp "$FFMPEG_SOURCE" "$APPDIR/usr/bin/ffmpeg"
 cp "$FFPROBE_SOURCE" "$APPDIR/usr/bin/ffprobe"
 chmod +x "$APPDIR/usr/bin/ffmpeg" "$APPDIR/usr/bin/ffprobe"
+install -m644 "$PROJECT_ROOT/packaging/linux/licenses/DAV1D-COPYING.txt" \
+    "$APPDIR/usr/share/doc/toolbox/licenses/DAV1D-COPYING.txt"
 {
     echo "FFmpeg version: 7.0.2"
+    echo "AV1 software decoder: dav1d 1.5.4 (BSD-2-Clause), statically linked"
     echo "FFmpeg license: LGPL-2.1-or-later"
     echo "FFmpeg source: https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz"
     echo "FFmpeg source archive SHA-256: $EXPECTED_FFMPEG_SOURCE_SHA256"

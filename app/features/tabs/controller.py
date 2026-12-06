@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import copy
+import os
+from pathlib import Path
 from typing import Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -13,9 +15,11 @@ from app import constants
 from app.domain.models import ToolboxEntry, ToolboxTabData
 from app.domain.tab_context import ToolboxTabContext
 from app.features.tabs.tab_manager import MainWindowTabManagerMixin
+from app.features.entries.folder_context_menu import show_folder_item_context_menu
 from app.services.storage import load_toolbox_tabs, save_toolbox_tabs
 from app.state.toolbox_repository import StaleToolboxStateError
 from app.ui.layouts import UIBuilder
+from app.ui.tabs.folder_tab import FolderTabView
 
 
 class MainWindowTabsMixin(MainWindowTabManagerMixin):
@@ -30,6 +34,83 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
         normalized = self._normalize_tab_background_color(ctx.background_color)
         ctx.background_color = normalized
         ctx.canvas.set_background_color(normalized)
+        if ctx.folder_view is not None:
+            ctx.folder_view.set_background_color(normalized)
+
+    def _configure_folder_tab(self, ctx: ToolboxTabContext) -> None:
+        if ctx.tab_kind != "folder":
+            if ctx.folder_view is not None:
+                ctx.folder_view.shutdown()
+                ctx.folder_view.deleteLater()
+                ctx.folder_view = None
+                ctx.splitter.show()
+            return
+        ctx.splitter.hide()
+        ctx.breadcrumb_bar.hide()
+        if (
+            ctx.folder_view is not None
+            and ctx.folder_view.folder_path
+            and ctx.folder_view.folder_path != ctx.folder_path
+        ):
+            ctx.folder_view.shutdown()
+            ctx.folder_view.deleteLater()
+            ctx.folder_view = None
+        if ctx.folder_view is None:
+            ctx.folder_view = FolderTabView(
+                ctx.page, appimage_icon_service=self._appimage_icon_service,
+                folder_count_service=self._folder_count_service,
+                file_move_service=self._file_move_service,
+            )
+            ctx.page.layout().addWidget(ctx.folder_view)
+            ctx.folder_view.folder_dropped.connect(
+                lambda path, c=ctx: self._bind_folder_tab(c, path)
+            )
+            ctx.folder_view.file_activated.connect(
+                lambda path, c=ctx: self._launch_entry(
+                    c, ToolboxEntry(title=Path(path).name, path=path)
+                )
+            )
+            ctx.folder_view.message.connect(lambda text: self.status.showMessage(text, 5000))
+            ctx.folder_view.background_context_requested.connect(
+                lambda pos, global_pos, c=ctx: self._show_canvas_background_context_menu(
+                    c, pos, global_pos
+                )
+            )
+            ctx.folder_view.item_context_requested.connect(
+                lambda paths, global_pos, c=ctx: show_folder_item_context_menu(
+                    self, c, paths, global_pos
+                )
+            )
+        ctx.folder_view.delete_to_trash_enabled = self.current_folder_delete_to_trash()
+        ctx.folder_view.configure_appearance(
+            icon_size=self.current_icon_size(),
+            tile_font_size=None if self.current_tile_font_auto() else self.current_tile_font_size(),
+            spacing_x=self.current_grid_spacing_x(), spacing_y=self.current_grid_spacing_y(),
+            frame_enabled=self.current_tile_frame_enabled(),
+            frame_thickness=self.current_tile_frame_thickness(),
+            frame_color=self.current_tile_frame_color(),
+            highlight_color=self.current_tile_highlight_color(),
+            show_folder_count=self.current_folder_show_file_count(),
+        )
+        ctx.folder_view.set_background_color(ctx.background_color)
+        ctx.folder_view.set_sort_mode(ctx.folder_sort_mode)
+        ctx.folder_view.set_folder(ctx.folder_path)
+
+    def _bind_folder_tab(self, ctx: ToolboxTabContext, path: str) -> None:
+        if ctx.tab_kind != "folder" or ctx.folder_path or ctx not in self.toolbox_tabs:
+            return
+        folder = Path(path).expanduser()
+        if not folder.is_dir() or not os.access(folder, os.R_OK | os.X_OK):
+            self.status.showMessage("Der Ordner kann nicht gelesen werden.", 5000)
+            return
+        ctx.folder_path = os.path.abspath(folder)
+        ctx.title = folder.name or str(folder)
+        self._configure_folder_tab(ctx)
+        self._reinsert_fixed_tabs(preferred_widget=ctx.page)
+        self._refresh_tab_manager_ui(preferred_key=self._tab_manager_key_for_toolbox(ctx.tab_id))
+        self.persist_toolbox_state()
+        self._save_settings()
+        self._update_managed_window_title()
 
     def _collect_toolbox_state_dicts(self) -> list[dict[str, object]]:
         return [tab.to_dict() for tab in self._collect_toolbox_state()]
@@ -108,9 +189,15 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
                     tab_data.is_primary,
                     tab_data.background_color,
                     rebuild_tabs=False,
+                    tab_kind=tab_data.tab_kind,
+                    folder_path=tab_data.folder_path,
+                    folder_sort_mode=tab_data.folder_sort_mode,
                 )
             else:
                 restored.title = tab_data.title
+                restored.tab_kind = tab_data.tab_kind
+                restored.folder_path = tab_data.folder_path
+                restored.folder_sort_mode = tab_data.folder_sort_mode
                 restored.is_primary = tab_data.is_primary
                 restored.background_color = self._normalize_tab_background_color(
                     tab_data.background_color
@@ -121,9 +208,12 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
                 available_ids = {entry.entry_id for entry in restored.entries}
                 restored.selected_ids.intersection_update(available_ids)
                 self._apply_tab_background_color(restored)
+                self._configure_folder_tab(restored)
             reconciled_contexts.append(restored)
 
         for removed in existing_by_id.values():
+            if removed.folder_view is not None:
+                removed.folder_view.shutdown()
             if self._folder_icon_size_change_pending(removed):
                 self._commit_folder_icon_size_change(removed)
             for widget in (
@@ -258,6 +348,8 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
 
     def _clear_toolbox_tabs(self) -> None:
         for ctx in list(self.toolbox_tabs):
+            if ctx.folder_view is not None:
+                ctx.folder_view.shutdown()
             if self._folder_icon_size_change_pending(ctx):
                 self._commit_folder_icon_size_change(ctx)
             for widget in (ctx.drop_zone, ctx.canvas.viewport(), ctx.canvas.surface):
@@ -281,6 +373,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
         insert_position: Optional[int] = None,
         switch_to: bool = False,
         rebuild_tabs: bool = True,
+        tab_kind: str = "toolbox",
+        folder_path: str = "",
+        folder_sort_mode: str = "name",
     ) -> ToolboxTabContext:
         page, widgets = UIBuilder.create_toolbox_tab()
         ctx = ToolboxTabContext(
@@ -302,6 +397,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
             is_primary=is_primary,
             background_color=self._normalize_tab_background_color(background_color),
             selected_ids=set(),
+            tab_kind=tab_kind,
+            folder_path=folder_path,
+            folder_sort_mode=folder_sort_mode,
         )
         ctx.canvas.surface.set_folder_count_service(self._folder_count_service)
         ctx.canvas.surface.set_appimage_icon_service(self._appimage_icon_service)
@@ -409,6 +507,7 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
         insert_position = max(0, min(insert_position, len(self.toolbox_tabs)))
         self.toolbox_tabs.insert(insert_position, ctx)
         self._apply_tab_background_color(ctx)
+        self._configure_folder_tab(ctx)
         if rebuild_tabs:
             preferred_widget = ctx.page if switch_to else self.tab_widget.currentWidget()
             self._reinsert_fixed_tabs(preferred_widget=preferred_widget)
@@ -452,6 +551,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
                 tab_data.is_primary,
                 tab_data.background_color,
                 rebuild_tabs=False,
+                tab_kind=tab_data.tab_kind,
+                folder_path=tab_data.folder_path,
+                folder_sort_mode=tab_data.folder_sort_mode,
             )
         self._reinsert_fixed_tabs()
         self._refresh_tab_manager_ui()
@@ -464,6 +566,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
                 tab_id=ctx.tab_id,
                 is_primary=ctx.is_primary,
                 background_color=ctx.background_color,
+                tab_kind=ctx.tab_kind,
+                folder_path=ctx.folder_path,
+                folder_sort_mode=ctx.folder_sort_mode,
             )
             for ctx in self.toolbox_tabs
         ]
@@ -519,6 +624,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
                 tab.tab_id == ctx.tab_id
                 and tab.title == ctx.title
                 and tab.is_primary == ctx.is_primary
+                and tab.tab_kind == ctx.tab_kind
+                and tab.folder_path == ctx.folder_path
+                and tab.folder_sort_mode == ctx.folder_sort_mode
                 and self._normalize_tab_background_color(tab.background_color)
                 == ctx.background_color
                 for tab, ctx in zip(incoming, self.toolbox_tabs, strict=True)
@@ -553,8 +661,13 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
             while self.tab_widget.count() > 0:
                 self.tab_widget.removeTab(0)
             for ctx in self._visible_toolbox_tabs():
-                self.tab_widget.addTab(ctx.page, ctx.title)
+                index = self.tab_widget.addTab(ctx.page, ctx.title)
+                if ctx.tab_kind == "folder":
+                    self.tab_widget.setTabIcon(
+                        index, self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DirIcon)
+                    )
             self._install_new_toolbox_tab_action()
+            self._install_new_folder_tab_action()
 
             self.tab_widget.addTab(self.settings_tab, self._settings_title)
             self.tab_widget.setTabVisible(self.tab_widget.indexOf(self.settings_tab), False)
@@ -716,13 +829,48 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
         self.status.showMessage(f"New toolbox tab created: {ctx.title}", 3000)
         return ctx
 
+    def _install_new_folder_tab_action(self) -> None:
+        index = self.tab_widget.addTab(self._new_folder_tab_action_page, "")
+        self.tab_widget.setTabEnabled(index, False)
+        self.tab_widget.setTabToolTip(index, "Neuen Ordner-Tab erstellen")
+        button = QtWidgets.QToolButton(self.tab_widget.tabBar())
+        button.setObjectName(constants.WIDGET_NEW_FOLDER_TAB_BUTTON)
+        button.setIcon(self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DirIcon))
+        button.setIconSize(QtCore.QSize(20, 20))
+        button.setToolTip("Neuen Ordner-Tab erstellen")
+        button.setAccessibleName("Neuen Ordner-Tab erstellen")
+        button.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        button.setAutoRaise(True)
+        button.setFixedSize(28, 28)
+        button.clicked.connect(self._create_new_folder_tab)
+        self.tab_widget.tabBar().setTabButton(
+            index, QtWidgets.QTabBar.ButtonPosition.RightSide, button
+        )
+        self._new_folder_tab_button = button
+
+    def _create_new_folder_tab(self, _checked: bool = False) -> ToolboxTabContext:
+        if self.tab_widget.currentWidget() is self.settings_tab and self._settings_dirty:
+            self._apply_pending_settings()
+        existing = {ctx.title for ctx in self.toolbox_tabs}
+        title = "Ordner"
+        counter = 2
+        while title in existing:
+            title = f"Ordner {counter}"
+            counter += 1
+        ctx = self._create_toolbox_tab(title, tab_kind="folder", switch_to=True)
+        self.persist_toolbox_state()
+        self._save_settings()
+        self._on_current_tab_changed(self.tab_widget.currentIndex())
+        self.status.showMessage("Ordner-Tab erstellt. Ordner hierher ziehen.", 3000)
+        return ctx
+
     def _show_tab_context_menu(self, pos: QtCore.QPoint) -> None:
         tab_bar = self.tab_widget.tabBar()
         index = tab_bar.tabAt(pos)
         if index < 0:
             return
         widget = self.tab_widget.widget(index)
-        if widget is self._new_toolbox_tab_action_page:
+        if widget in (self._new_toolbox_tab_action_page, self._new_folder_tab_action_page):
             return
         is_fixed_tab = widget is self.settings_tab or widget is self.help_tab
         menu = QtWidgets.QMenu(self)
@@ -787,6 +935,9 @@ class MainWindowTabsMixin(MainWindowTabManagerMixin):
 
         if self._folder_icon_size_change_pending(ctx):
             self._commit_folder_icon_size_change(ctx)
+
+        if ctx.folder_view is not None:
+            ctx.folder_view.shutdown()
 
         for widget in (ctx.drop_zone, ctx.canvas.viewport(), ctx.canvas.surface):
             self._drop_widget_map.pop(widget, None)

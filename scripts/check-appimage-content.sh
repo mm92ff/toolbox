@@ -37,7 +37,8 @@ for REQUIRED_PATH in \
     usr/share/doc/toolbox/licenses/XKBCOMMON-LICENSE.txt \
     usr/share/doc/toolbox/licenses/PYTHON-LICENSE.txt \
     usr/share/doc/toolbox/licenses/PYINSTALLER-COPYING.txt \
-    usr/share/doc/toolbox/licenses/FFMPEG-LGPL-2.1.txt
+    usr/share/doc/toolbox/licenses/FFMPEG-LGPL-2.1.txt \
+    usr/share/doc/toolbox/licenses/DAV1D-COPYING.txt
 do
     if [ ! -e "$EXTRACTED/$REQUIRED_PATH" ]; then
         echo "ERROR: Required AppImage content is missing: $REQUIRED_PATH" >&2
@@ -87,6 +88,8 @@ if [ "${TOOLBOX_EXPECT_BUNDLED_FFMPEG:-0}" = "1" ]; then
         echo "ERROR: Bundled FFmpeg/FFprobe checksum does not match the pinned input." >&2
         exit 1
     fi
+    python3 "$PROJECT_ROOT/scripts/check-video-formats.py" \
+        --ffmpeg "$EXTRACTED/usr/bin/ffmpeg" --ffprobe "$EXTRACTED/usr/bin/ffprobe"
 else
     OPTIONAL_MEDIA_BINARIES=$(
         find "$EXTRACTED/usr/lib/toolbox" -type f \

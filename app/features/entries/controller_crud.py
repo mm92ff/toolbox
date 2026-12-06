@@ -50,6 +50,12 @@ def add_tools_from_dialog(owner: object, ctx: Optional[ToolboxTabContext] = None
 
 
 def add_tool_paths(owner: object, ctx: ToolboxTabContext, paths: list[str]) -> None:
+    if ctx.tab_kind == "folder":
+        if ctx.folder_path and ctx.folder_view is not None:
+            ctx.folder_view.start_move(paths)
+        elif len(paths) == 1:
+            owner._bind_folder_tab(ctx, paths[0])
+        return
     if getattr(ctx, "browse_stack", None):
         owner.status.showMessage("Cannot add entries while browsing a folder.", 3000)
         return
@@ -98,6 +104,8 @@ def add_section(
 ) -> None:
     ctx = ctx or owner.current_toolbox_context()
     if ctx is None:
+        return
+    if ctx.tab_kind == "folder":
         return
     title, accepted = QtWidgets.QInputDialog.getText(owner, "Add Section", "Header:")
     title = title.strip()

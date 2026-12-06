@@ -652,6 +652,25 @@ def build_tabs_group(widgets: Dict[str, QtWidgets.QWidget]) -> QtWidgets.QGroupB
     return tabs_group
 
 
+def build_folder_tabs_group(widgets: Dict[str, QtWidgets.QWidget]) -> QtWidgets.QGroupBox:
+    group = QtWidgets.QGroupBox("Ordner-Tabs")
+    layout = QtWidgets.QVBoxLayout(group)
+    checkbox = QtWidgets.QCheckBox(
+        "Ausgewählte Dateien und Ordner mit Entf in den Papierkorb verschieben"
+    )
+    checkbox.setObjectName(constants.WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX)
+    checkbox.setChecked(constants.DEFAULT_FOLDER_DELETE_TO_TRASH)
+    widgets[constants.WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX] = checkbox
+    layout.addWidget(checkbox)
+    hint = QtWidgets.QLabel(
+        "Gilt für die markierten Einträge in der aktiven Dateiansicht eines Ordner-Tabs. "
+        "Die Dateien werden in den Systempapierkorb verschoben."
+    )
+    hint.setWordWrap(True)
+    layout.addWidget(hint)
+    return group
+
+
 def build_system_tray_group(widgets: Dict[str, QtWidgets.QWidget]) -> QtWidgets.QGroupBox:
     tray_group = QtWidgets.QGroupBox("System Tray")
     tray_layout = QtWidgets.QVBoxLayout(tray_group)

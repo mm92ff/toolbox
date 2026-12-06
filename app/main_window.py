@@ -20,6 +20,7 @@ from app.features.tabs.controller import MainWindowTabsMixin
 from app.services.appimage_icons import AppImageIconService
 from app.services.desktop_entry_launch import DesktopProcessManager
 from app.services.folder_count import FolderCountService
+from app.services.file_moves import FileMoveService
 from app.services.media_thumbnails import MediaThumbnailService
 from app.services.size_calculator import TabSizeCalculationService
 from app.services.system_utils import get_config_directory
@@ -49,6 +50,7 @@ class MainWindow(
         folder_count_service: FolderCountService | None = None,
         appimage_icon_service: AppImageIconService | None = None,
         media_thumbnail_service: MediaThumbnailService | None = None,
+        file_move_service: FileMoveService | None = None,
         managed: bool = False,
         window_id: str | None = None,
     ):
@@ -133,6 +135,8 @@ class MainWindow(
         self._media_thumbnail_service = (
             media_thumbnail_service or MediaThumbnailService(self)
         )
+        self._owns_file_move_service = file_move_service is None
+        self._file_move_service = file_move_service or FileMoveService(self)
         self._size_recalc_timer = QtCore.QTimer(self)
         self._size_recalc_timer.setSingleShot(True)
         self._size_recalc_timer.setInterval(180)
@@ -216,6 +220,11 @@ class MainWindow(
     def _schedule_active_tab_size(self, ctx: ToolboxTabContext, force: bool = False) -> None:
         if self._closing:
             return
+        if ctx.tab_kind == "folder":
+            self._size_recalc_timer.stop()
+            self._pending_size_request = None
+            self.tab_size_label.setText("")
+            return
         paths = tuple(sorted(entry.path for entry in ctx.entries if entry.is_tool and entry.path))
         if not force and self._last_size_signatures.get(ctx.tab_id) == paths:
             return
@@ -237,7 +246,7 @@ class MainWindow(
 
     def _on_tab_size_calculated(self, tab_id: str, result: str) -> None:
         ctx = self.current_toolbox_context()
-        if not self._closing and ctx is not None and ctx.tab_id == tab_id:
+        if not self._closing and ctx is not None and ctx.tab_id == tab_id and ctx.tab_kind != "folder":
             self.tab_size_label.setText(f"Gesamtgröße: {result}")
 
     def _persist_on_quit(self) -> None:
@@ -250,6 +259,11 @@ class MainWindow(
         self._closing = True
         self._size_recalc_timer.stop()
         self._flush_pending_folder_icon_size_changes()
+        for ctx in self.toolbox_tabs:
+            if ctx.folder_view is not None:
+                ctx.folder_view.shutdown()
+        if self._owns_file_move_service:
+            self._file_move_service.shutdown()
         self._size_service.shutdown()
         ffmpeg_task = getattr(self, "_ffmpeg_download_task", None)
         if ffmpeg_task is not None:
@@ -294,6 +308,9 @@ class MainWindow(
             "new_toolbox_tab_action_page"
         )
         self._new_toolbox_tab_button: QtWidgets.QToolButton | None = None
+        self._new_folder_tab_action_page = QtWidgets.QWidget(self.tab_widget)
+        self._new_folder_tab_action_page.setObjectName("new_folder_tab_action_page")
+        self._new_folder_tab_button: QtWidgets.QToolButton | None = None
 
         self.tab_size_label = QtWidgets.QLabel("")
         self.status.addPermanentWidget(self.tab_size_label)
@@ -609,6 +626,10 @@ class MainWindow(
         if folder_click_cb is not None:
             folder_click_cb.toggled.connect(self._on_system_settings_changed)
 
+        folder_delete_cb = self.widgets.get(constants.WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX)
+        if folder_delete_cb is not None:
+            folder_delete_cb.toggled.connect(self._on_system_settings_changed)
+
         folder_file_count_cb = self.widgets.get(constants.WIDGET_FOLDER_SHOW_FILE_COUNT_CHECKBOX)
         if folder_file_count_cb is not None:
             folder_file_count_cb.toggled.connect(self._on_layout_settings_changed)
@@ -628,21 +649,35 @@ class MainWindow(
                 association_input.textChanged.connect(self._on_system_settings_changed)
 
 
+    @staticmethod
+    def _accept_reference_drop(event: QtGui.QDropEvent) -> bool:
+        # Toolbox entries reference files. Never acknowledge MoveAction to a
+        # drag source that could otherwise remove the original after the drop.
+        for action in (QtCore.Qt.DropAction.CopyAction, QtCore.Qt.DropAction.LinkAction):
+            if event.possibleActions() & action:
+                event.setDropAction(action)
+                event.accept()
+                return True
+        event.ignore()
+        return False
+
     def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:
         ctx = self._drop_widget_map.get(watched)
         if ctx is not None:
             if event.type() == QtCore.QEvent.Type.DragEnter:
                 drag_event = event  # type: ignore[assignment]
                 if self._mime_contains_supported_paths(drag_event.mimeData()):
-                    drag_event.acceptProposedAction()
-                    return True
-                return False
+                    self._accept_reference_drop(drag_event)
+                else:
+                    drag_event.ignore()
+                return True
             if event.type() == QtCore.QEvent.Type.Drop:
                 drop_event = event  # type: ignore[assignment]
                 file_paths = self._extract_supported_paths(drop_event.mimeData())
-                if file_paths:
+                if file_paths and self._accept_reference_drop(drop_event):
                     self.add_tool_paths(ctx, file_paths)
-                    drop_event.acceptProposedAction()
+                else:
+                    drop_event.ignore()
                 return True
         return super().eventFilter(watched, event)
 

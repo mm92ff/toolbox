@@ -6,6 +6,57 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [0.48-beta] - 2026-12-06
+
+### Fixed
+
+- Verify the selected filesystem entry again before renaming it and support
+  case-only renames on Windows.
+- Reload linked folder tabs after a directory is replaced at the same path.
+- Remove incomplete destination files after a cancelled or failed portable move
+  while preserving entries changed by another process.
+- Refresh item counts for folders reached through symbolic links.
+
+## [0.47-beta] - 2026-11-06
+
+### Added
+
+- Integrated Windows video previews with pinned FFmpeg/FFprobe, AV1 software
+  decoding, corresponding source assets and complete component notices.
+- Real format checks on Windows and a frozen EXE preview probe that uses only
+  the bundled decoder, without a system FFmpeg installation.
+
+### Fixed
+
+- Prefer the frozen runtime decoder over cached/external candidates and suppress
+  console windows while extracting video thumbnails on Windows.
+
+## [0.46-beta] - 2026-11-06
+
+### Added
+
+- Linked folder tabs with live contents, tile previews, folder navigation and
+  a folder button beside the new-toolbox button.
+- Real file moves into and out of folder tabs, with progress, cancellation,
+  rename, properties and system-trash actions in the context menus.
+- An optional Delete-key action for moving selected folder-tab items to trash.
+- Project-local Windows VM test instructions, reusable test helpers and reports.
+
+### Changed
+
+- Updated Help for the new folder-tab features.
+- Require one new Toolbox version per completed task with code changes, with
+  consistent metadata, package names, documentation and Changelog entries.
+
+### Fixed
+
+- Restore AV1 video previews in Linux packages with a pinned, statically linked
+  dav1d 1.5.4 software decoder, including its source archive and BSD notice.
+- Require real H.264, H.265 (8/10 bit), VP9 and AV1 (8/10 bit) preview extraction
+  during FFmpeg builds and from the actual packaged AppImage binaries.
+- Keep corrected FFmpeg downloads in their own build directory and prefer the
+  AppImage's bundled decoder over previously downloaded versions.
+
 ## [0.45-beta] - 2026-08-13
 
 ### Release preparation

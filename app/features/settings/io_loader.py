@@ -206,6 +206,13 @@ def load_settings(owner: object) -> None:
         )
         folder_file_count_cb.blockSignals(False)
 
+    folder_delete_cb = owner.widgets.get(constants.WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX)
+    if folder_delete_cb is not None:
+        spec = SETTING_SPEC_BY_NAME["folder_delete_to_trash"]
+        folder_delete_cb.blockSignals(True)
+        folder_delete_cb.setChecked(settings.value(spec.qsettings_key, spec.default, type=bool))
+        folder_delete_cb.blockSignals(False)
+
     use_system_cb = owner.widgets.get(constants.WIDGET_FILE_ASSOC_USE_SYSTEM_CHECKBOX)
     if use_system_cb:
         spec = SETTING_SPEC_BY_NAME["file_assoc_use_system"]

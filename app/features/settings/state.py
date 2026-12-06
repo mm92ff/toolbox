@@ -77,6 +77,7 @@ class MainWindowSettingsStateMixin:
         self._applied_file_assoc_document = ""
         self._applied_folder_single_click_browse = constants.DEFAULT_FOLDER_SINGLE_CLICK_BROWSE
         self._applied_folder_show_file_count = constants.DEFAULT_FOLDER_SHOW_FILE_COUNT
+        self._applied_folder_delete_to_trash = constants.DEFAULT_FOLDER_DELETE_TO_TRASH
         self._applied_second_launch_action = constants.DEFAULT_SECOND_LAUNCH_ACTION
 
     def _capture_pending_settings_from_widgets(self) -> dict[str, object]:
@@ -120,6 +121,7 @@ class MainWindowSettingsStateMixin:
             constants.WIDGET_SECOND_LAUNCH_ACTION_COMBOBOX
         )
         folder_click_cb = self.widgets.get(constants.WIDGET_FOLDER_SINGLE_CLICK_CHECKBOX)
+        folder_delete_cb = self.widgets.get(constants.WIDGET_FOLDER_DELETE_TO_TRASH_CHECKBOX)
         use_system_cb = self.widgets.get(constants.WIDGET_FILE_ASSOC_USE_SYSTEM_CHECKBOX)
         audio_inp = self.widgets.get(constants.WIDGET_FILE_ASSOC_AUDIO_INPUT)
         video_inp = self.widgets.get(constants.WIDGET_FILE_ASSOC_VIDEO_INPUT)
@@ -194,6 +196,10 @@ class MainWindowSettingsStateMixin:
                 else constants.DEFAULT_SECOND_LAUNCH_ACTION
             ),
             "folder_single_click_browse": bool(folder_click_cb.isChecked()) if folder_click_cb else False,
+            "folder_delete_to_trash": (
+                bool(folder_delete_cb.isChecked())
+                if folder_delete_cb is not None else constants.DEFAULT_FOLDER_DELETE_TO_TRASH
+            ),
             "folder_show_file_count": bool(self.widgets[constants.WIDGET_FOLDER_SHOW_FILE_COUNT_CHECKBOX].isChecked()) if self.widgets.get(constants.WIDGET_FOLDER_SHOW_FILE_COUNT_CHECKBOX) else False,
             "file_assoc_use_system": bool(use_system_cb.isChecked()) if use_system_cb else True,
             "file_assoc_audio": audio_inp.text().strip() if audio_inp else "",
@@ -322,6 +328,9 @@ class MainWindowSettingsStateMixin:
         )
         self._applied_folder_show_file_count = bool(
             values.get("folder_show_file_count", constants.DEFAULT_FOLDER_SHOW_FILE_COUNT)
+        )
+        self._applied_folder_delete_to_trash = bool(
+            values.get("folder_delete_to_trash", constants.DEFAULT_FOLDER_DELETE_TO_TRASH)
         )
         self._applied_file_assoc_use_system = bool(values.get("file_assoc_use_system", constants.DEFAULT_FILE_ASSOC_USE_SYSTEM))
         self._applied_file_assoc_audio = str(values.get("file_assoc_audio", ""))
@@ -484,3 +493,6 @@ class MainWindowSettingsStateMixin:
 
     def current_folder_show_file_count(self) -> bool:
         return bool(self._applied_folder_show_file_count)
+
+    def current_folder_delete_to_trash(self) -> bool:
+        return bool(self._applied_folder_delete_to_trash)

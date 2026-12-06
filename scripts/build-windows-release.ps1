@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([string]$MediaArchive, [string]$MediaSourceArchive)
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -18,6 +18,19 @@ $Version = (& python -c "from app.constants import VERSION; print(VERSION)").Tri
 if ($LASTEXITCODE -ne 0 -or $Version -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') {
     throw "Toolbox version could not be determined safely."
 }
+$MediaArguments = @((Join-Path $ProjectRoot "scripts/windows_ffmpeg.py"), "prepare")
+if ($MediaArchive -or $MediaSourceArchive) {
+    if (-not $MediaArchive -or -not $MediaSourceArchive) { throw "Supply both Windows media archives." }
+    $MediaArguments += @("--archive", $MediaArchive, "--source-archive", $MediaSourceArchive)
+}
+& python @MediaArguments
+if ($LASTEXITCODE -ne 0) { throw "Pinned Windows FFmpeg preparation failed." }
+& python (Join-Path $ProjectRoot "scripts/windows_ffmpeg.py") check
+if ($LASTEXITCODE -ne 0) { throw "Windows video format checks failed." }
+$MediaProfile = Get-Content -Raw (Join-Path $ProjectRoot "packaging/windows/ffmpeg-profile.json") | ConvertFrom-Json
+$MediaRoot = Join-Path $ProjectRoot "thirdparty/windows-ffmpeg"
+$MediaSourceName = "Toolbox-$($MediaProfile.build_id)-source.tar.xz"
+if (-not $MediaSourceArchive) { $MediaSourceArchive = Join-Path $ProjectRoot ".bin/windows-ffmpeg/$MediaSourceName" }
 
 $ExpectedVersions = [ordered]@{
     "PySide6" = "6.11.1"
@@ -97,7 +110,8 @@ $PySideVersion = (& python -c "import PySide6; print(PySide6.__version__)").Trim
     "$PythonVersion"
     "PyInstaller $PyInstallerVersion"
     "PySide6 $PySideVersion"
-    "FFmpeg bundled: no"
+    "FFmpeg bundled: yes ($($MediaProfile.build_id))"
+    "FFmpeg source SHA256: $((Get-FileHash -LiteralPath $MediaSourceArchive -Algorithm SHA256).Hash.ToLowerInvariant())"
 ) | Set-Content -LiteralPath (Join-Path $LicenseRoot "WINDOWS-BUILD-INFO.txt") -Encoding utf8
 
 $env:TOOLBOX_WINDOWS_LICENSE_DIR = $LicenseRoot
@@ -128,10 +142,16 @@ $SmokeReport = Join-Path $SmokeRoot "report.json"
 $OriginalAppData = $env:APPDATA
 $OriginalSmokeTest = $env:TOOLBOX_SMOKE_TEST
 $OriginalSmokeReport = $env:TOOLBOX_SMOKE_REPORT
+$OriginalVideoFixtures = $env:TOOLBOX_SMOKE_VIDEO_FIXTURES
+$OriginalPath = $env:PATH
+$OriginalFfmpegOverride = $env:TOOLBOX_FFMPEG_PATH
 try {
     $env:APPDATA = Join-Path $SmokeRoot "appdata"
     $env:TOOLBOX_SMOKE_TEST = "1"
     $env:TOOLBOX_SMOKE_REPORT = $SmokeReport
+    $env:TOOLBOX_SMOKE_VIDEO_FIXTURES = Join-Path $ProjectRoot "tests/fixtures/video"
+    $env:PATH = Join-Path $env:SystemRoot "System32"
+    $env:TOOLBOX_FFMPEG_PATH = ""
     $Process = Start-Process -FilePath $ReleaseExe -ArgumentList "--smoke-test", "--windows-smoke-token" -Wait -PassThru
     if ($Process.ExitCode -ne 0) {
         throw "Windows executable smoke test exited with code $($Process.ExitCode)."
@@ -140,6 +160,9 @@ try {
     $env:APPDATA = $OriginalAppData
     $env:TOOLBOX_SMOKE_TEST = $OriginalSmokeTest
     $env:TOOLBOX_SMOKE_REPORT = $OriginalSmokeReport
+    $env:TOOLBOX_SMOKE_VIDEO_FIXTURES = $OriginalVideoFixtures
+    $env:PATH = $OriginalPath
+    $env:TOOLBOX_FFMPEG_PATH = $OriginalFfmpegOverride
 }
 if (-not (Test-Path -LiteralPath $SmokeReport -PathType Leaf)) {
     throw "Windows executable did not create its smoke-test report."
@@ -151,6 +174,12 @@ if (-not $Smoke.frozen -or $Smoke.qt_platform -ne "windows" -or $Smoke.applicati
 if ($Smoke.arguments -notcontains "--windows-smoke-token") {
     throw "Windows executable did not receive the forwarding token."
 }
+if ($Smoke.application_version -ne $Version -or -not $Smoke.video_previews.passed -or $Smoke.video_previews.cases.Count -ne 6) {
+    throw "Frozen Windows EXE failed its bundled video-preview acceptance checks."
+}
+if ($Smoke.video_previews.ffmpeg_sha256 -ne $MediaProfile.binaries.'ffmpeg.exe' -or $Smoke.video_previews.ffprobe_sha256 -ne $MediaProfile.binaries.'ffprobe.exe') {
+    throw "Frozen Windows media payload differs from reviewed inputs."
+}
 
 $BundleRoot = Join-Path $DistRoot $ReleaseName
 New-Item -ItemType Directory -Path (Join-Path $BundleRoot "licenses") -Force | Out-Null
@@ -159,6 +188,15 @@ foreach ($Document in @("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")) {
     Copy-Item -LiteralPath (Join-Path $ProjectRoot $Document) -Destination $BundleRoot
 }
 Copy-Item -Path (Join-Path $LicenseRoot "*") -Destination (Join-Path $BundleRoot "licenses")
+$MediaNoticeRoot = Join-Path $BundleRoot "licenses/windows-ffmpeg"
+New-Item -ItemType Directory -Path $MediaNoticeRoot | Out-Null
+foreach ($Notice in $MediaProfile.notices.PSObject.Properties.Name) {
+    Copy-Item -LiteralPath (Join-Path $MediaRoot $Notice) -Destination $MediaNoticeRoot
+}
+Copy-Item -LiteralPath (Join-Path $ProjectRoot "packaging/windows/FFMPEG-SOURCE.md") -Destination $MediaNoticeRoot
+Copy-Item -LiteralPath $MediaSourceArchive -Destination (Join-Path $DistRoot $MediaSourceName)
+$MediaSourceHash = (Get-FileHash -LiteralPath $MediaSourceArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+"$MediaSourceHash  $MediaSourceName" | Set-Content -LiteralPath (Join-Path $DistRoot "$MediaSourceName.sha256") -Encoding ascii
 
 $ZipPath = Join-Path $DistRoot "$ReleaseName.zip"
 Compress-Archive -Path $BundleRoot -DestinationPath $ZipPath -CompressionLevel Optimal

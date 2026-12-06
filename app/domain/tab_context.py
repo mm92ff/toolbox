@@ -12,6 +12,7 @@ from PySide6 import QtCore, QtWidgets
 
 from app.canvas.toolbox_canvas import ToolboxCanvas
 from app.domain.models import ToolboxEntry
+from app.ui.tabs.folder_tab import FolderTabView
 
 
 @dataclass
@@ -33,6 +34,10 @@ class ToolboxTabContext:
     is_primary: bool
     background_color: str
     selected_ids: set[str]
+    tab_kind: str = "toolbox"
+    folder_path: str = ""
+    folder_sort_mode: str = "name"
+    folder_view: Optional[FolderTabView] = field(default=None)
     # Browse state (not persisted)
     browse_stack: list[Path] = field(default_factory=list)  # stack of visited paths
     breadcrumb_bar: Optional[QtWidgets.QWidget] = field(default=None)  # injected after construction

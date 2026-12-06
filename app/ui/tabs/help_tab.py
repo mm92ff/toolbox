@@ -84,7 +84,7 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
         _create_help_section(
             "Quick Start",
             (
-                "Drag and drop files or folders directly into a toolbox.",
+                "Drag files or folders into a normal toolbox tab to create references to them.",
                 (
                     "On Linux, drop files or URLs directly onto a compatible "
                     ".desktop tile to pass them through %f, %F, %u, or %U."
@@ -95,19 +95,121 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
                 ),
                 "Alternatively, use 'Add Apps' to select apps manually.",
                 (
-                    "When a folder is open, its breadcrumb bar provides a Symbolgröße "
+                    "When browsing a folder inside a normal toolbox tab, its breadcrumb bar provides a Symbolgröße "
                     "slider. The value is remembered for that folder; reset restores "
                     "the current global icon size."
                 ),
                 "Open folders automatically wrap their tiles to the available window width.",
-                "Use right-click on empty canvas space to add a section at that position.",
-                "Launch behavior can be switched globally between single-click and double-click in Settings.",
+                "In normal toolbox tabs, right-click empty canvas space to add a section at that position.",
+                "The launch trigger for normal toolbox tiles can be switched between single-click and double-click in Settings.",
             ),
         )
     )
     layout.addWidget(
         _create_help_section(
-            "Selection and Moving",
+            "Linked Folder Tabs",
+            (
+                (
+                    "Click the folder button beside '+' to create a folder tab. "
+                    "Drop one folder into the empty tab to display its contents. "
+                    "This first drop links the folder and leaves it in its original location."
+                ),
+                (
+                    "The tab displays the actual files and subfolders. Changes made in "
+                    "a file manager appear automatically, including newly added or removed files."
+                ),
+                (
+                    "Folder tabs use the toolbox card appearance and wrap to the window width. "
+                    "Double-click subfolders to browse and files to open or start them."
+                ),
+                (
+                    "The path bar shows the current folder. Use the back button to go towards "
+                    "the linked folder, or the home button to return to it directly."
+                ),
+                (
+                    "The folder link is saved across restarts. If the folder becomes unavailable, "
+                    "the tab keeps its link and resumes displaying it when it returns."
+                ),
+                "Use Ctrl-click to select individual items or Shift-click to select a range.",
+            ),
+        )
+    )
+    layout.addWidget(
+        _create_help_section(
+            "Moving Files in Folder Tabs",
+            (
+                (
+                    "Once a folder is linked, dropping files or folders into the tab moves "
+                    "them into the currently displayed directory, including a browsed subfolder."
+                ),
+                (
+                    "Moves run in the background with progress and an 'Abbrechen' button. "
+                    "Existing names receive a numbered suffix instead of being overwritten. "
+                    "Moves between drives finish copying before removing the source."
+                ),
+                (
+                    "Drag selected items out to the desktop, a file manager, or another folder tab "
+                    "to move them there. Outgoing drags default to Move; external destinations "
+                    "can also accept Copy, for example when holding Ctrl."
+                ),
+                (
+                    "Cancelling a drag leaves the originals in place. Dropping into a normal "
+                    "toolbox tab creates references and leaves the files in their original location."
+                ),
+                (
+                    "Ctrl+Z and Ctrl+Y apply to toolbox configuration changes. File moves, "
+                    "file renames, and trash operations are outside that undo history. "
+                    "Restore trashed items through the system trash."
+                ),
+            ),
+        )
+    )
+    layout.addWidget(
+        _create_help_section(
+            "Folder-Tab Menus and Trash",
+            (
+                (
+                    "Right-click empty space to open the currently displayed folder in the system "
+                    "file manager, sort by name or type, or set/reset the tab background color. "
+                    "The sort mode is saved; manual sections and rows are disabled in folder tabs."
+                ),
+                (
+                    "Right-click a card to open/start it or open its location. Subfolders offer "
+                    "'Im Tab öffnen' and 'Im Dateimanager öffnen'. Eligible executable files offer "
+                    "one-time launch parameters; Linux .desktop shortcuts do not offer custom arguments."
+                ),
+                (
+                    "'Umbenennen …' changes the actual file or folder name and refuses existing names. "
+                    "'In den Papierkorb verschieben' moves the selection to the system trash. "
+                    "If trash is unavailable, the operation reports an error and keeps the item."
+                ),
+                (
+                    "'Eigenschaften …' shows the actual path, type, size, and permissions. "
+                    "Folder sizes are calculated in the background; large trees may show an estimate. "
+                    "These properties are read-only."
+                ),
+                (
+                    "Multiple selected items can be opened or moved to trash together. "
+                    "Rename and properties apply to one item. Folder tabs use file names and "
+                    "file icons; custom tile titles, icons, and saved launch options belong to normal toolbox tabs."
+                ),
+                (
+                    "To enable the Delete key, open Settings → System → Ordner-Tabs and check "
+                    "'Ausgewählte Dateien und Ordner mit Entf in den Papierkorb verschieben'. "
+                    "This option is off by default and is saved across restarts."
+                ),
+                (
+                    "When enabled, select files or folders and press Delete (Entf) to move them "
+                    "to trash. This also supports multiple selections and works only while the "
+                    "folder file view has keyboard focus; text fields keep their normal editing behavior. "
+                    "Backspace and Shift+Delete do not trash files."
+                ),
+            ),
+        )
+    )
+    layout.addWidget(
+        _create_help_section(
+            "Selection and Moving in Normal Toolbox Tabs",
             (
                 "Hold Shift to select multiple tiles.",
                 (
@@ -134,12 +236,12 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
     )
     layout.addWidget(
         _create_help_section(
-            "Entries and Launch Options",
+            "Toolbox Entries and Launch Options",
             (
                 "Double-click a section separator to rename its header.",
                 (
-                    "Right-click a tile to access Launch options, 'Eigenschaften bearbeiten' (Tile Properties), "
-                    "or 'Run as administrator'."
+                    "Right-click a normal toolbox tile to access Launch options or "
+                    "'Eigenschaften bearbeiten' (Tile Properties). 'Run as Administrator' is available on Windows."
                 ),
                 "In 'Tile Properties', you can set a custom title or custom icon path for a specific tile.",
                 (
@@ -159,7 +261,10 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
                     "when those values can be resolved."
                 ),
                 "Use 'Open Path' to jump directly to the corresponding folder.",
-                "Delete or Backspace removes the current selection.",
+                (
+                    "In normal toolbox tabs, Delete or Backspace removes selected references "
+                    "or section headers. The original files and folders remain on disk."
+                ),
             ),
         )
     )
@@ -196,7 +301,7 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
                 "The 'Settings' and 'Help' tabs are permanently docked on the right side of the tab bar.",
                 "Right-click on empty canvas space to set/reset the background color for the current tab.",
                 (
-                    "Settings are organized into sub-tabs (Design & Layout, System, Export & Import) "
+                    "Settings are organized into sub-tabs (Appearance &amp; Layout, Sections &amp; Colors, System) "
                     "for easier navigation."
                 ),
                 (
@@ -226,7 +331,11 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
                     "or set a manual path."
                 ),
                 "Optional hover preview can show larger image/video thumbnails on mouse-over.",
-                "Changes in the Settings tab become active only after 'Save & Apply'.",
+                (
+                    "Use 'Save &amp; Apply' to save and activate pending settings. Changes are "
+                    "also saved and applied automatically when switching from Settings "
+                    "to a normal toolbox tab or a folder tab."
+                ),
                 "UI settings are also stored as JSON in the config folder (ui_settings.json).",
             ),
         )
@@ -236,8 +345,8 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
             "Maintenance",
             (
                 (
-                    "The maintenance button 'Check Broken Entries' finds orphaned "
-                    "paths and can remove them."
+                    "The maintenance button 'Check Broken Entries' finds toolbox references "
+                    "whose paths are missing or inaccessible and can remove those references."
                 ),
                 (
                     "The diagnostics check runs in the background and shows the result "
@@ -269,8 +378,9 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
     )
 
     quick_tips = QtWidgets.QLabel(
-        "Tips: Shift-click supports multi-select, Ctrl+Z undoes the last toolbox change, "
-        "Ctrl+Y redoes it, Ctrl+N opens a new window, and Save & Apply commits pending settings changes."
+        "Tips: Ctrl+T creates a normal toolbox tab; the folder button creates a linked folder tab. "
+        "Ctrl+N opens a new window. Ctrl+Z/Ctrl+Y undo/redo toolbox configuration changes. "
+        "Save & Apply commits settings; switching from Settings to a toolbox or folder tab also applies them."
     )
     quick_tips.setWordWrap(True)
     quick_tips.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -284,10 +394,10 @@ def create_help_tab() -> Tuple[QtWidgets.QWidget, Dict[str, QtWidgets.QWidget]]:
             border-radius: 0px;
         }
         QLabel#help_main_title {
-            color: palette(highlight);
+            color: palette(text);
         }
         QLabel[objectName="help_section_title"] {
-            color: palette(highlight);
+            color: palette(text);
             padding-bottom: 2px;
             border-bottom: 1px solid palette(midlight);
         }

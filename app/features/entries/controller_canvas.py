@@ -22,6 +22,9 @@ def refresh_canvas(owner: object, ctx: Optional[ToolboxTabContext] = None) -> No
     ctx = ctx or owner.current_toolbox_context()
     if ctx is None:
         return
+    if ctx.tab_kind == "folder":
+        owner._configure_folder_tab(ctx)
+        return
 
     if getattr(ctx, "browse_stack", None):
         from app.features.entries.folder_browse import _refresh_browse_view
@@ -76,6 +79,9 @@ def refresh_canvas(owner: object, ctx: Optional[ToolboxTabContext] = None) -> No
 def refresh_all_canvases(owner: object, apply_layout_only: bool = False) -> None:
     layout_reflow_changed_entries = False
     for ctx in owner.toolbox_tabs:
+        if ctx.tab_kind == "folder":
+            owner._configure_folder_tab(ctx)
+            continue
         if apply_layout_only and ctx.browse_stack:
             from app.features.entries.folder_browse import (
                 _apply_browse_layout,

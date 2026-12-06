@@ -69,6 +69,12 @@ SETTING_SPECS = (
     ),
     SettingSpec(
         "system",
+        "folder_delete_to_trash",
+        constants.DEFAULT_FOLDER_DELETE_TO_TRASH,
+        "current_folder_delete_to_trash",
+    ),
+    SettingSpec(
+        "system",
         "file_assoc_use_system",
         constants.DEFAULT_FILE_ASSOC_USE_SYSTEM,
         "current_file_assoc_use_system",

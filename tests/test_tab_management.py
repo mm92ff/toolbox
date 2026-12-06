@@ -50,7 +50,9 @@ class TabManagementTests(unittest.TestCase):
             help_index = window.tab_widget.indexOf(window.help_tab)
 
             self.assertEqual(len(window._visible_toolbox_tabs()), plus_index)
-            self.assertEqual(plus_index + 1, settings_index)
+            folder_index = window.tab_widget.indexOf(window._new_folder_tab_action_page)
+            self.assertEqual(plus_index + 1, folder_index)
+            self.assertEqual(folder_index + 1, settings_index)
             self.assertEqual(settings_index + 1, help_index)
             self.assertFalse(window.tab_widget.isTabEnabled(plus_index))
             self.assertIsNotNone(window._new_toolbox_tab_button)

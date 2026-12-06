@@ -2,6 +2,7 @@
 set -eu
 
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+EXPECTED_VERSION=$(awk -F'"' '/^VERSION = / {print $2; exit}' "$PROJECT_ROOT/app/constants.py")
 APPIMAGE=${1:-}
 
 if [ -z "$APPIMAGE" ]; then
@@ -102,6 +103,7 @@ run_smoke_test() {
 
     grep -F -- "\"$FORWARD_TOKEN\"" "$REPORT_PATH" >/dev/null
     grep -F -- '"application_name": "Toolbox"' "$REPORT_PATH" >/dev/null
+    grep -F -- "\"application_version\": \"$EXPECTED_VERSION\"" "$REPORT_PATH" >/dev/null
     grep -F -- '"desktop_file_name": "io.github.toolbox.Toolbox"' "$REPORT_PATH" >/dev/null
     grep -F -- '"frozen": true' "$REPORT_PATH" >/dev/null
     grep -F -- '"icon_available": true' "$REPORT_PATH" >/dev/null

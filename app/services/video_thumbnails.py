@@ -194,6 +194,7 @@ def _extract_video_frame(source: Path, ffmpeg_path: str, capture_seconds: float)
                 timeout=12,
                 check=False,
                 env=external_process_environment(ffmpeg_path),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except (OSError, subprocess.SubprocessError):
             return None
@@ -343,6 +344,11 @@ def _common_windows_ffmpeg_candidates() -> list[Path]:
 def _bundled_ffmpeg_candidates() -> list[Path]:
     binary_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
     candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bundle_root = Path(meipass)
+        candidates.append(bundle_root / binary_name)
+        candidates.append(bundle_root / "bin" / binary_name)
 
     xdg_data_home = os.environ.get("XDG_DATA_HOME", "").strip()
     user_data_root = (
@@ -350,8 +356,6 @@ def _bundled_ffmpeg_candidates() -> list[Path]:
         if xdg_data_home
         else Path.home() / ".local" / "share"
     )
-    candidates.append(user_data_root / "toolbox" / "ffmpeg" / "7.0.2" / binary_name)
-
     appdir = os.environ.get("APPDIR")
     if appdir:
         bundle_root = Path(appdir)
@@ -359,14 +363,14 @@ def _bundled_ffmpeg_candidates() -> list[Path]:
         candidates.append(bundle_root / binary_name)
         candidates.append(bundle_root / "bin" / binary_name)
 
-    project_root = Path(__file__).resolve().parent.parent.parent
-    candidates.append(project_root / ".bin" / binary_name)
+    candidates.append(
+        user_data_root / "toolbox" / "ffmpeg" / constants.FFMPEG_INTERNAL_BUILD_ID / binary_name
+    )
 
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        bundle_root = Path(meipass)
-        candidates.append(bundle_root / binary_name)
-        candidates.append(bundle_root / "bin" / binary_name)
+    project_root = Path(__file__).resolve().parent.parent.parent
+    if os.name == "nt":
+        candidates.append(project_root / "thirdparty" / "windows-ffmpeg" / binary_name)
+    candidates.append(project_root / ".bin" / binary_name)
 
     exe_dir = Path(sys.executable).resolve().parent
     candidates.append(exe_dir / binary_name)

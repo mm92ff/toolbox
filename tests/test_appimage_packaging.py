@@ -9,6 +9,33 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_warning_gate_accepts_only_the_optional_stdlib_uuid_import(tmp_path) -> None:
+    warnings = tmp_path / "warnings.txt"
+    warnings.write_text("missing module named _uuid - imported by uuid (optional)\n")
+    result = subprocess.run(
+        [str(PROJECT_ROOT / "scripts/check-pyinstaller-warnings.sh"), str(warnings)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_warning_gate_still_rejects_required_modules_and_other_uuid_imports(tmp_path) -> None:
+    warnings = tmp_path / "warnings.txt"
+    for warning in (
+        "missing module named required_application_module - imported by app.main_window (top-level)",
+        "missing module named _uuid - imported by another_module (optional)",
+        "missing module named _uuid - imported by uuid (top-level)",
+        "excluded module named _uuid - imported by uuid (optional)",
+    ):
+        warnings.write_text(warning + "\n")
+        result = subprocess.run(
+            [str(PROJECT_ROOT / "scripts/check-pyinstaller-warnings.sh"), str(warnings)],
+            capture_output=True, text=True,
+        )
+        assert result.returncode != 0, warning
+        assert warning in result.stderr
+
+
 def test_linux_spec_is_onedir_and_does_not_autodetect_ffmpeg() -> None:
     spec_text = (PROJECT_ROOT / "toolbox_linux.spec").read_text(encoding="utf-8")
 
@@ -166,6 +193,10 @@ def test_bundled_ffmpeg_builder_uses_pinned_official_lgpl_source() -> None:
     assert "COPYING.LGPLv2.1" in script
     assert "source-bundle.tar.xz" in script
     assert "runtime-bundle.tar.xz" in script
+    assert "dav1d-source-1.5.4.sha256" in script
+    assert "--enable-libdav1d" in script
+    assert "--default-library=static" in script
+    assert "check-video-formats.py" in script
 
 
 def test_windows_spec_never_autodetects_ffmpeg() -> None:
@@ -189,6 +220,8 @@ def test_appimage_acceptance_covers_content_relocation_and_xcb() -> None:
     )
 
     assert "check-appimage-content.sh" in build_script
+    assert "check-video-formats.py" in content_test
+    assert '"$EXTRACTED/usr/bin/ffmpeg"' in content_test
     assert "check-pyinstaller-warnings.sh" in build_script
     assert "Renamed Toolbox.AppImage" in image_test
     assert "Toolbox Link.AppImage" in image_test

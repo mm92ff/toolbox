@@ -84,24 +84,26 @@ generation. They are not linked into the MIT-licensed Toolbox application.
 
 The release binaries are built by `scripts/build-bundled-ffmpeg.sh` from the
 unmodified official source archive. The fixed configure profile explicitly uses
-`--disable-gpl`, `--disable-nonfree`, and `--disable-autodetect`. It links no
+`--disable-gpl`, `--disable-nonfree`, and `--disable-autodetect`. It statically
+links the pinned dav1d AV1 software decoder described below, with no other
 optional third-party codec libraries. The system C library, math library, dynamic
 loader, and zlib remain external system libraries.
 
 The build verifies the LGPL report emitted by `ffmpeg -L`, exercises real
-MP4-to-PNG thumbnail extraction, and checks both binaries against their reviewed
-SHA-256 values before Linux packaging proceeds.
+H.264, H.265 (8/10 bit), VP9 and AV1 (8/10 bit) thumbnail extraction, and checks
+both binaries against their reviewed SHA-256 values before Linux packaging proceeds.
 
 ### Corresponding source code
 
 Each Toolbox Linux release that contains these binaries must be accompanied at the
 same download location by:
 
-- `Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz`
-- `Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz.sha256`
+- `Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz`
+- `Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz.sha256`
 
-The source release contains the original FFmpeg source archive and upstream
-signature, `COPYING.LGPLv2.1`, the exact Toolbox build script and instructions,
+The source release contains the original FFmpeg and dav1d source archives and
+upstream signatures, their license texts, the exact Toolbox build script, codec
+fixtures and instructions,
 and a manifest covering every included file. See
 `packaging/linux/FFMPEG-SOURCE.md` for reproduction instructions.
 
@@ -110,16 +112,39 @@ source release exists and passes its checksum. The DEB is derived from the same
 verified AppImage payload.
 
 Source runs can install the same reviewed LGPL binaries from the matching
-`Toolbox-0.45-beta-ffmpeg-7.0.2-linux-x86_64.tar.xz` release asset. That runtime
+`Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-linux-x86_64.tar.xz` release asset. That runtime
 archive includes the LGPL text and source instructions, and its SHA-256 is pinned
 in both the application and `packaging/linux/ffmpeg-runtime-7.0.2.sha256`.
 
-Windows EXE builds do not bundle FFmpeg automatically. If FFmpeg/FFprobe are
-explicitly selected for a future Windows distribution, add the exact Windows
-binary provenance, applicable license, and matching corresponding-source release
-before publishing that artifact.
+Windows EXEs also bundle separate, pinned Windows FFmpeg/FFprobe 7.0.2 programs,
+with statically linked dav1d 1.5.4 (BSD-2-Clause) and zlib 1.3.2 (zlib license).
+The cross-build disables GPL and nonfree code. Exact original source URLs,
+source/binary/notice hashes and compiler details are in
+`packaging/windows/ffmpeg-profile.json` and
+`packaging/windows/FFMPEG-SOURCE.md`. Windows media archive hashes are pinned in
+`packaging/windows/ffmpeg-archives.sha256`.
 
-### License text
+The EXE and Windows ZIP include the FFmpeg LGPL, dav1d BSD, zlib license and
+MinGW/GCC runtime copyright and exception notices. The matching
+`Toolbox-ffmpeg-7.0.2-dav1d-1.5.4-zlib-1.3.2-windows-x86_64-source.tar.xz`
+and its SHA-256 must accompany distributed EXEs/ZIPs. It contains all three
+original media source archives, complete cross-build script and exact profile,
+license texts and real codec acceptance fixtures. FFmpeg is invoked as a
+separate executable rather than linked into the MIT-licensed Toolbox code.
+
+### dav1d AV1 software decoder
+
+- Component: dav1d 1.5.4, statically linked into FFmpeg/FFprobe
+- Upstream: https://code.videolan.org/videolan/dav1d
+- Unmodified source: https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz
+- SHA-256: `packaging/linux/dav1d-source-1.5.4.sha256`
+- Copyright: 2018–2025 VideoLAN and dav1d authors
+- License: BSD-2-Clause; exact text in `packaging/linux/licenses/DAV1D-COPYING.txt`
+- The original archive, upstream signature, source pin and license are included
+  in the corresponding-source release. Both runtime archives and Linux packages
+  include `DAV1D-COPYING.txt`.
+
+### FFmpeg license text
 
 - LGPLv2.1 license text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
 - FFmpeg legal page: https://ffmpeg.org/legal.html

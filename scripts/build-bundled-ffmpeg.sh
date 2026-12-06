@@ -3,12 +3,16 @@ set -eu
 
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 FFMPEG_VERSION=7.0.2
+DAV1D_VERSION=1.5.4
+DAV1D_NAME="dav1d-$DAV1D_VERSION.tar.xz"
+DAV1D_URL="https://downloads.videolan.org/pub/videolan/dav1d/$DAV1D_VERSION/$DAV1D_NAME"
 FFMPEG_SOURCE_DATE_EPOCH=1722646525
 SOURCE_NAME="ffmpeg-$FFMPEG_VERSION.tar.xz"
 SIGNATURE_NAME="$SOURCE_NAME.asc"
 SOURCE_URL="https://ffmpeg.org/releases/$SOURCE_NAME"
 SIGNATURE_URL="https://ffmpeg.org/releases/$SIGNATURE_NAME"
 SOURCE_PIN="$PROJECT_ROOT/packaging/linux/ffmpeg-source-7.0.2.sha256"
+DAV1D_PIN="$PROJECT_ROOT/packaging/linux/dav1d-source-1.5.4.sha256"
 BINARY_PIN="$PROJECT_ROOT/packaging/linux/ffmpeg-x86_64.sha256"
 RUNTIME_ARCHIVE_PIN="$PROJECT_ROOT/packaging/linux/ffmpeg-runtime-7.0.2.sha256"
 CACHE_DIR=${TOOLBOX_FFMPEG_SOURCE_CACHE:-"$PROJECT_ROOT/.bin/ffmpeg-source"}
@@ -19,7 +23,7 @@ SOURCE_ARCHIVE=${TOOLBOX_FFMPEG_SOURCE_ARCHIVE:-"$CACHE_DIR/$SOURCE_NAME"}
 SOURCE_SIGNATURE="$CACHE_DIR/$SIGNATURE_NAME"
 TEMP_ROOT=""
 
-for REQUIRED_TOOL in curl gcc make pkg-config sha256sum tar xz; do
+for REQUIRED_TOOL in curl gcc make pkg-config sha256sum tar xz meson ninja nasm python3; do
     if ! command -v "$REQUIRED_TOOL" >/dev/null 2>&1; then
         echo "ERROR: Required FFmpeg build tool is missing: $REQUIRED_TOOL" >&2
         exit 1
@@ -65,9 +69,27 @@ if [ -z "$EXPECTED_SOURCE_SHA256" ] || [ "$ACTUAL_SOURCE_SHA256" != "$EXPECTED_S
     exit 1
 fi
 
+for DAV1D_SUFFIX in "" .asc; do
+    DAV1D_DOWNLOAD="$CACHE_DIR/$DAV1D_NAME$DAV1D_SUFFIX"
+    if [ ! -f "$DAV1D_DOWNLOAD" ]; then
+        curl --fail --location --silent --show-error \
+            --output "$DAV1D_DOWNLOAD.partial" "$DAV1D_URL$DAV1D_SUFFIX"
+        mv -- "$DAV1D_DOWNLOAD.partial" "$DAV1D_DOWNLOAD"
+    fi
+done
+EXPECTED_DAV1D_SHA256=$(awk 'NF {print $1; exit}' "$DAV1D_PIN")
+ACTUAL_DAV1D_SHA256=$(sha256sum "$CACHE_DIR/$DAV1D_NAME" | awk '{print $1}')
+if [ -z "$EXPECTED_DAV1D_SHA256" ] || [ "$ACTUAL_DAV1D_SHA256" != "$EXPECTED_DAV1D_SHA256" ]; then
+    echo "ERROR: Official dav1d source archive SHA-256 verification failed." >&2
+    exit 1
+fi
+
 TEMP_ROOT=$(mktemp -d)
 tar -xf "$SOURCE_ARCHIVE" -C "$TEMP_ROOT"
+tar -xf "$CACHE_DIR/$DAV1D_NAME" -C "$TEMP_ROOT"
 SOURCE_DIR="$TEMP_ROOT/ffmpeg-$FFMPEG_VERSION"
+DAV1D_SOURCE_DIR="$TEMP_ROOT/dav1d-$DAV1D_VERSION"
+cmp "$DAV1D_SOURCE_DIR/COPYING" "$PROJECT_ROOT/packaging/linux/licenses/DAV1D-COPYING.txt"
 if [ ! -x "$SOURCE_DIR/configure" ] || [ ! -f "$SOURCE_DIR/COPYING.LGPLv2.1" ]; then
     echo "ERROR: Verified FFmpeg source archive has unexpected contents." >&2
     exit 1
@@ -76,6 +98,17 @@ fi
 export LC_ALL=C
 export TZ=UTC
 export SOURCE_DATE_EPOCH=$FFMPEG_SOURCE_DATE_EPOCH
+DAV1D_PREFIX="$TEMP_ROOT/dav1d-install"
+CFLAGS="-ffile-prefix-map=$TEMP_ROOT=. -fdebug-prefix-map=$TEMP_ROOT=." \
+    meson setup "$TEMP_ROOT/dav1d-build" "$DAV1D_SOURCE_DIR" \
+        --prefix=/usr --libdir=lib --buildtype=release --default-library=static \
+        --wrap-mode=nodownload -Db_staticpic=true -Denable_tools=false \
+        -Denable_tests=false -Denable_examples=false -Denable_docs=false
+meson compile -C "$TEMP_ROOT/dav1d-build" -j "$BUILD_JOBS"
+DESTDIR="$DAV1D_PREFIX" meson install -C "$TEMP_ROOT/dav1d-build" --no-rebuild
+export PKG_CONFIG_LIBDIR="$DAV1D_PREFIX/usr/lib/pkgconfig"
+export PKG_CONFIG_SYSROOT_DIR="$DAV1D_PREFIX"
+unset PKG_CONFIG_PATH
 (
     cd "$SOURCE_DIR"
     ./configure \
@@ -84,6 +117,8 @@ export SOURCE_DATE_EPOCH=$FFMPEG_SOURCE_DATE_EPOCH
         --disable-doc \
         --disable-network \
         --disable-autodetect \
+        --enable-libdav1d \
+        --pkg-config-flags=--static \
         --enable-zlib \
         --disable-iconv \
         --disable-bzlib \
@@ -130,6 +165,8 @@ if [ ! -s "$PROBE_IMAGE" ]; then
 fi
 $SOURCE_DIR/ffprobe -v error -show_entries format=duration \
     -of default=nw=1 "$PROBE_VIDEO" | grep -F "duration=" >/dev/null
+python3 "$PROJECT_ROOT/scripts/check-video-formats.py" \
+    --ffmpeg "$SOURCE_DIR/ffmpeg" --ffprobe "$SOURCE_DIR/ffprobe"
 
 for MEDIA_BINARY in ffmpeg ffprobe; do
     install -m755 "$SOURCE_DIR/$MEDIA_BINARY" "$TEMP_ROOT/$MEDIA_BINARY"
@@ -145,15 +182,18 @@ fi
 install -m755 "$TEMP_ROOT/ffmpeg" "$BINARY_OUTPUT_DIR/ffmpeg"
 install -m755 "$TEMP_ROOT/ffprobe" "$BINARY_OUTPUT_DIR/ffprobe"
 
-TOOLBOX_VERSION=$(
+TOOLBOX_VERSION=${TOOLBOX_RELEASE_VERSION:-$(
     PYTHONPATH="$PROJECT_ROOT" python3 -c \
         'from app.constants import VERSION; print(VERSION)'
-)
-SOURCE_BUNDLE_BASENAME="Toolbox-$TOOLBOX_VERSION-ffmpeg-$FFMPEG_VERSION-source"
+)}
+SOURCE_BUNDLE_BASENAME="Toolbox-$TOOLBOX_VERSION-ffmpeg-$FFMPEG_VERSION-dav1d-$DAV1D_VERSION-source"
 SOURCE_BUNDLE_ROOT="$TEMP_ROOT/$SOURCE_BUNDLE_BASENAME"
 mkdir -p "$SOURCE_BUNDLE_ROOT"
 install -m644 "$SOURCE_ARCHIVE" "$SOURCE_BUNDLE_ROOT/$SOURCE_NAME"
 install -m644 "$SOURCE_SIGNATURE" "$SOURCE_BUNDLE_ROOT/$SIGNATURE_NAME"
+install -m644 "$CACHE_DIR/$DAV1D_NAME" "$SOURCE_BUNDLE_ROOT/$DAV1D_NAME"
+install -m644 "$CACHE_DIR/$DAV1D_NAME.asc" "$SOURCE_BUNDLE_ROOT/$DAV1D_NAME.asc"
+install -m644 "$DAV1D_SOURCE_DIR/COPYING" "$SOURCE_BUNDLE_ROOT/DAV1D-COPYING.txt"
 install -m644 "$SOURCE_DIR/COPYING.LGPLv2.1" \
     "$SOURCE_BUNDLE_ROOT/COPYING.LGPLv2.1"
 install -m644 "$PROJECT_ROOT/packaging/linux/FFMPEG-SOURCE.md" \
@@ -161,11 +201,18 @@ install -m644 "$PROJECT_ROOT/packaging/linux/FFMPEG-SOURCE.md" \
 install -m644 "$SOURCE_PIN" "$SOURCE_BUNDLE_ROOT/ffmpeg-source-7.0.2.sha256"
 install -m755 "$PROJECT_ROOT/scripts/build-bundled-ffmpeg.sh" \
     "$SOURCE_BUNDLE_ROOT/build-bundled-ffmpeg.sh"
+mkdir -p "$SOURCE_BUNDLE_ROOT/scripts" "$SOURCE_BUNDLE_ROOT/packaging/linux" \
+    "$SOURCE_BUNDLE_ROOT/packaging/linux/licenses" "$SOURCE_BUNDLE_ROOT/tests/fixtures/video"
+install -m644 "$DAV1D_SOURCE_DIR/COPYING" \
+    "$SOURCE_BUNDLE_ROOT/packaging/linux/licenses/DAV1D-COPYING.txt"
+install -m755 "$PROJECT_ROOT/scripts/build-bundled-ffmpeg.sh" \
+    "$PROJECT_ROOT/scripts/check-video-formats.py" "$SOURCE_BUNDLE_ROOT/scripts/"
+install -m644 "$SOURCE_PIN" "$DAV1D_PIN" "$BINARY_PIN" "$RUNTIME_ARCHIVE_PIN" \
+    "$PROJECT_ROOT/packaging/linux/FFMPEG-SOURCE.md" "$SOURCE_BUNDLE_ROOT/packaging/linux/"
+cp "$PROJECT_ROOT/tests/fixtures/video/"* "$SOURCE_BUNDLE_ROOT/tests/fixtures/video/"
 (
     cd "$SOURCE_BUNDLE_ROOT"
-    sha256sum "$SOURCE_NAME" "$SIGNATURE_NAME" COPYING.LGPLv2.1 \
-        README.md ffmpeg-source-7.0.2.sha256 build-bundled-ffmpeg.sh \
-        > SHA256SUMS
+    find . -type f ! -name SHA256SUMS -print | sort | xargs sha256sum > SHA256SUMS
 )
 SOURCE_BUNDLE="$SOURCE_OUTPUT_DIR/$SOURCE_BUNDLE_BASENAME.tar.xz"
 tar --sort=name --mtime="@$FFMPEG_SOURCE_DATE_EPOCH" \
@@ -179,13 +226,14 @@ mv -- "$TEMP_ROOT/source-bundle.tar.xz" "$SOURCE_BUNDLE"
         >"$(basename "$SOURCE_BUNDLE").sha256"
 )
 
-RUNTIME_BUNDLE_BASENAME="Toolbox-$TOOLBOX_VERSION-ffmpeg-$FFMPEG_VERSION-linux-x86_64"
+RUNTIME_BUNDLE_BASENAME="Toolbox-$TOOLBOX_VERSION-ffmpeg-$FFMPEG_VERSION-dav1d-$DAV1D_VERSION-linux-x86_64"
 RUNTIME_BUNDLE_ROOT="$TEMP_ROOT/$RUNTIME_BUNDLE_BASENAME"
-mkdir -p "$RUNTIME_BUNDLE_ROOT"
+mkdir -m775 "$RUNTIME_BUNDLE_ROOT"
 install -m755 "$TEMP_ROOT/ffmpeg" "$RUNTIME_BUNDLE_ROOT/ffmpeg"
 install -m755 "$TEMP_ROOT/ffprobe" "$RUNTIME_BUNDLE_ROOT/ffprobe"
 install -m644 "$SOURCE_DIR/COPYING.LGPLv2.1" \
     "$RUNTIME_BUNDLE_ROOT/COPYING.LGPLv2.1"
+install -m644 "$DAV1D_SOURCE_DIR/COPYING" "$RUNTIME_BUNDLE_ROOT/DAV1D-COPYING.txt"
 install -m644 "$PROJECT_ROOT/packaging/linux/FFMPEG-SOURCE.md" \
     "$RUNTIME_BUNDLE_ROOT/README.md"
 RUNTIME_BUNDLE="$SOURCE_OUTPUT_DIR/$RUNTIME_BUNDLE_BASENAME.tar.xz"

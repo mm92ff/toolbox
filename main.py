@@ -94,6 +94,7 @@ def _write_smoke_test_report(
 
     report = {
         "application_name": app.applicationName(),
+        "application_version": app.applicationVersion(),
         "arguments": sys.argv[1:],
         "config_directory": str(config_dir),
         "desktop_file_name": app.desktopFileName(),
@@ -106,6 +107,13 @@ def _write_smoke_test_report(
         "qt_platform": app.platformName(),
         "window_title": window.windowTitle(),
     }
+    video_fixtures = os.environ.get("TOOLBOX_SMOKE_VIDEO_FIXTURES", "").strip()
+    if video_fixtures:
+        from app.services.video_preview_probe import check_packaged_previews
+
+        report["video_previews"] = check_packaged_previews(
+            Path(video_fixtures), Path(report_path).parent / "video-previews",
+        )
     toolbox_context = window.toolbox_tabs[0] if window.toolbox_tabs else None
     folder_size_slider = (
         toolbox_context.browse_icon_size_slider
@@ -324,6 +332,7 @@ def main() -> int:
         initialize_linux_icon_theme()
     app.setOrganizationName(constants.ORGANIZATION_NAME)
     app.setApplicationName(constants.PRODUCT_NAME)
+    app.setApplicationVersion(constants.VERSION)
     if sys.platform.startswith("linux"):
         app.setDesktopFileName(constants.DESKTOP_FILE_NAME)
     icon_path = _resolve_app_icon_path()

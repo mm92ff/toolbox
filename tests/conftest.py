@@ -28,3 +28,16 @@ def block_external_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
+
+
+@pytest.fixture
+def create_symlink():
+    """Run symlink cases when the host grants the necessary Windows privilege."""
+    def create(link, target, *, target_is_directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except OSError as exc:
+            if os.name == "nt" and exc.winerror == 1314:
+                pytest.skip("Windows session lacks symbolic-link privilege")
+            raise
+    return create

@@ -37,6 +37,9 @@ class ToolboxTabDict(TypedDict):
     entries: list[ToolboxEntryDict]
     is_primary: bool
     background_color: NotRequired[str]
+    tab_kind: NotRequired[str]
+    folder_path: NotRequired[str]
+    folder_sort_mode: NotRequired[str]
 
 
 def _as_str(value: object, default: str = "") -> str:
@@ -183,6 +186,9 @@ class ToolboxTabData:
     tab_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     is_primary: bool = False
     background_color: str = ""
+    tab_kind: str = "toolbox"
+    folder_path: str = ""
+    folder_sort_mode: str = "name"
 
     def to_dict(self) -> ToolboxTabDict:
         payload: ToolboxTabDict = {
@@ -193,6 +199,12 @@ class ToolboxTabData:
         }
         if self.background_color.strip():
             payload["background_color"] = self.background_color.strip()
+        if self.tab_kind == "folder":
+            payload["tab_kind"] = "folder"
+            payload["folder_path"] = self.folder_path
+            payload["entries"] = []
+            if self.folder_sort_mode == "type":
+                payload["folder_sort_mode"] = "type"
         return payload
 
     @classmethod
@@ -209,8 +221,13 @@ class ToolboxTabData:
             raw_entries = []
         is_primary = _as_bool(payload.get("is_primary"), False)
         background_color = _as_str(payload.get("background_color")).strip()
+        tab_kind = _as_str(payload.get("tab_kind"), "toolbox")
+        if tab_kind not in {"toolbox", "folder"}:
+            raise ValueError(f"Unsupported tab kind: {tab_kind}")
+        folder_path = _as_str(payload.get("folder_path")) if tab_kind == "folder" else ""
+        folder_sort_mode = "type" if payload.get("folder_sort_mode") == "type" else "name"
         entries: list[ToolboxEntry] = []
-        for raw_entry in raw_entries:
+        for raw_entry in raw_entries if tab_kind == "toolbox" else []:
             if not isinstance(raw_entry, dict):
                 continue
             entries.append(ToolboxEntry.from_dict(cast(dict[str, object], raw_entry)))
@@ -220,4 +237,7 @@ class ToolboxTabData:
             tab_id=tab_id,
             is_primary=is_primary,
             background_color=background_color,
+            tab_kind=tab_kind,
+            folder_path=folder_path,
+            folder_sort_mode=folder_sort_mode,
         )

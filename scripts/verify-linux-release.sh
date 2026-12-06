@@ -3,10 +3,10 @@ set -eu
 
 PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PYTHON_BIN=${TOOLBOX_BUILD_PYTHON:-"$PROJECT_ROOT/.venv/bin/python"}
-APPIMAGE=${1:-"$PROJECT_ROOT/dist-appimage/Toolbox-0.45-beta-x86_64.AppImage"}
+APPIMAGE=${1:-"$PROJECT_ROOT/dist-appimage/Toolbox-0.48-beta-x86_64.AppImage"}
 APPDIR="$PROJECT_ROOT/Toolbox.AppDir"
-FFMPEG_SOURCE_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-source.tar.xz"
-FFMPEG_RUNTIME_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-0.45-beta-ffmpeg-7.0.2-linux-x86_64.tar.xz"
+FFMPEG_SOURCE_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-source.tar.xz"
+FFMPEG_RUNTIME_BUNDLE="$PROJECT_ROOT/dist-source/Toolbox-0.48-beta-ffmpeg-7.0.2-dav1d-1.5.4-linux-x86_64.tar.xz"
 
 if [ ! -x "$PYTHON_BIN" ]; then
     echo "ERROR: Test Python not found: $PYTHON_BIN" >&2
